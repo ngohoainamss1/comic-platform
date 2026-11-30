@@ -411,23 +411,27 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             translator = ""
 
         doujinshi = ""
-        for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+        for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row"):
             txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-            m_d = re.match(r"^(?:doujinshi|parody|source)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
-            if m_d:
-                doujinshi = m_d.group(1).strip()
-                break
+            low_txt = txt.lower()
+            if "doujinshi" in low_txt or "parody" in low_txt or "source" in low_txt:
+                parts = re.split(r"[:：]", txt, 1)
+                if len(parts) > 1:
+                    doujinshi = parts[1].strip()
+                    break
         doujinshi = re.sub(r"\s+\d+$", "", doujinshi).strip()
         if doujinshi.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             doujinshi = ""
 
         characters = ""
-        for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+        for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row"):
             txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-            m_c = re.match(r"^(?:nhân vật|characters?)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
-            if m_c:
-                characters = m_c.group(1).strip()
-                break
+            low_txt = txt.lower()
+            if "nhân vật" in low_txt or "character" in low_txt:
+                parts = re.split(r"[:：]", txt, 1)
+                if len(parts) > 1:
+                    characters = parts[1].strip()
+                    break
         characters = re.sub(r"\s+\d+$", "", characters).strip()
         if characters.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             characters = ""

@@ -731,10 +731,10 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         if translator and not old_translator:
             updates.append("translator = ?")
             params.append(translator)
-        if doujinshi and not old_doujinshi:
+        if doujinshi and doujinshi != old_doujinshi:
             updates.append("doujinshi = ?")
             params.append(doujinshi)
-        if characters and not old_characters:
+        if characters and characters != old_characters:
             updates.append("characters = ?")
             params.append(characters)
         if likes_count > 0:
