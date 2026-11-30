@@ -411,27 +411,35 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             translator = ""
 
         doujinshi = ""
-        for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row"):
-            txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-            low_txt = txt.lower()
-            if "doujinshi" in low_txt or "parody" in low_txt or "source" in low_txt:
-                parts = re.split(r"[:：]", txt, 1)
-                if len(parts) > 1:
-                    doujinshi = parts[1].strip()
-                    break
+        doujinshi_el = soup.select_one("a[href*='/doujinshi/'], .doujinshi a")
+        if doujinshi_el:
+            doujinshi = doujinshi_el.get_text(strip=True)
+        if not doujinshi:
+            for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row, div"):
+                txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+                low_txt = txt.lower()
+                if "doujinshi" in low_txt or "parody" in low_txt or "source" in low_txt:
+                    parts = re.split(r"[:：]", txt, 1)
+                    if len(parts) > 1:
+                        doujinshi = parts[1].strip()
+                        break
         doujinshi = re.sub(r"\s+\d+$", "", doujinshi).strip()
         if doujinshi.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             doujinshi = ""
 
         characters = ""
-        for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row"):
-            txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-            low_txt = txt.lower()
-            if "nhân vật" in low_txt or "character" in low_txt:
-                parts = re.split(r"[:：]", txt, 1)
-                if len(parts) > 1:
-                    characters = parts[1].strip()
-                    break
+        char_els = soup.select("a[href*='/characters/'], a[href*='/character/'], .characters a, .character a")
+        if char_els:
+            characters = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in char_els if el.get_text(strip=True)))
+        if not characters:
+            for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row, div"):
+                txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+                low_txt = txt.lower()
+                if "nhân vật" in low_txt or "character" in low_txt:
+                    parts = re.split(r"[:：]", txt, 1)
+                    if len(parts) > 1:
+                        characters = parts[1].strip()
+                        break
         characters = re.sub(r"\s+\d+$", "", characters).strip()
         if characters.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             characters = ""
