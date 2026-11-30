@@ -182,6 +182,8 @@ export function App() {
   );
   const [statusFilter, setStatusFilter] = useState<string>(initRoute.status || 'all');
   const [authorFilter, setAuthorFilter] = useState<string>(initRoute.author || '');
+  const [characterFilter, setCharacterFilter] = useState<string>(initRoute.character || '');
+  const [doujinshiFilter, setDoujinshiFilter] = useState<string>(initRoute.doujinshi || '');
   const [incGenres, setIncGenres] = useState<string[]>(initRoute.inc || []);
   const [excGenres, setExcGenres] = useState<string[]>(initRoute.exc || []);
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -223,6 +225,8 @@ export function App() {
     if (newRoute.sort) setSort(newRoute.sort);
     if (newRoute.status) setStatusFilter(newRoute.status);
     if (newRoute.author !== undefined) setAuthorFilter(newRoute.author);
+    if (newRoute.character !== undefined) setCharacterFilter(newRoute.character);
+    if (newRoute.doujinshi !== undefined) setDoujinshiFilter(newRoute.doujinshi);
     if (newRoute.inc) setIncGenres(newRoute.inc);
     if (newRoute.exc) setExcGenres(newRoute.exc);
     if (newRoute.page) setPage(newRoute.page);
@@ -296,6 +300,8 @@ export function App() {
       if (route.sort) setSort(route.sort);
       if (route.status) setStatusFilter(route.status);
       if (route.author !== undefined) setAuthorFilter(route.author);
+      if (route.character !== undefined) setCharacterFilter(route.character);
+      if (route.doujinshi !== undefined) setDoujinshiFilter(route.doujinshi);
       if (route.inc) setIncGenres(route.inc);
       if (route.exc) setExcGenres(route.exc);
       if (route.page) setPage(route.page);
@@ -350,6 +356,8 @@ export function App() {
       sort: view === 'ranking' && !sort.startsWith('top-') ? 'top-day' : sort,
       status: statusFilter,
       author: authorFilter,
+      character: characterFilter,
+      doujinshi: doujinshiFilter,
       inc: incGenres,
       exc: excGenres,
     })
@@ -359,7 +367,7 @@ export function App() {
       })
       .catch(() => setComics([]))
       .finally(() => setLoading(false));
-  }, [view, page, activeQuery, sort, statusFilter, authorFilter, incGenres, excGenres]);
+  }, [view, page, activeQuery, sort, statusFilter, authorFilter, characterFilter, doujinshiFilter, incGenres, excGenres]);
 
   const openComicDetail = async (slug: string) => {
     triggerSmartRedirect(spotlights, settings, slug);
@@ -1341,6 +1349,10 @@ export function App() {
                       <>Tìm kiếm: "{activeQuery}"</>
                     ) : authorFilter ? (
                       <>Tác giả: {authorFilter}</>
+                    ) : characterFilter ? (
+                      <>Nhân vật: {characterFilter}</>
+                    ) : doujinshiFilter ? (
+                      <>Doujinshi: {doujinshiFilter}</>
                     ) : statusFilter === 'completed' ? (
                       <>Truyện Đã Hoàn Thành</>
                     ) : (
@@ -1348,12 +1360,14 @@ export function App() {
                     )}
                   </h2>
 
-                  {(activeQuery || authorFilter || incGenres.length > 0 || excGenres.length > 0 || statusFilter !== 'all') && (
+                  {(activeQuery || authorFilter || characterFilter || doujinshiFilter || incGenres.length > 0 || excGenres.length > 0 || statusFilter !== 'all') && (
                     <button
                       onClick={() => {
                         setActiveQuery('');
                         setSearchInput('');
                         setAuthorFilter('');
+                        setCharacterFilter('');
+                        setDoujinshiFilter('');
                         setIncGenres([]);
                         setExcGenres([]);
                         setStatusFilter('all');
@@ -1894,9 +1908,18 @@ export function App() {
                         <>
                           <div className="text-txt-secondary w-28 font-medium">Doujinshi:</div>
                           <div className="flex flex-wrap gap-2 justify-self-start">
-                            <span className="inline-flex items-center rounded-md border border-white/20 bg-black/30 px-2.5 py-1 text-xs font-medium text-txt-primary">
+                            <button
+                              onClick={() => {
+                                setPage(1);
+                                setDoujinshiFilter(selectedComic.doujinshi!);
+                                setAuthorFilter('');
+                                setCharacterFilter('');
+                                navigateTo({ view: 'browse', doujinshi: selectedComic.doujinshi, page: 1 });
+                              }}
+                              className="inline-flex items-center rounded-md border border-white/20 bg-black/30 hover:border-lav-500 hover:bg-lav-500/20 px-2.5 py-1 text-xs font-medium text-[#EBD7FF]/95 transition cursor-pointer"
+                            >
                               {selectedComic.doujinshi}
-                            </span>
+                            </button>
                           </div>
                         </>
                       )}
@@ -1905,11 +1928,25 @@ export function App() {
                         <>
                           <div className="text-txt-secondary w-28 font-medium">Nhân vật:</div>
                           <div className="flex flex-wrap gap-2 justify-self-start">
-                            {selectedComic.characters.split(',').map((cItem) => (
-                              <span key={cItem.trim()} className="inline-flex items-center rounded-md border border-white/20 bg-black/30 px-2.5 py-1 text-xs font-medium text-txt-primary">
-                                {cItem.trim()}
-                              </span>
-                            ))}
+                            {selectedComic.characters.split(',').map((cItem) => {
+                              const charName = cItem.trim();
+                              if (!charName) return null;
+                              return (
+                                <button
+                                  key={charName}
+                                  onClick={() => {
+                                    setPage(1);
+                                    setCharacterFilter(charName);
+                                    setAuthorFilter('');
+                                    setDoujinshiFilter('');
+                                    navigateTo({ view: 'browse', character: charName, page: 1 });
+                                  }}
+                                  className="inline-flex items-center rounded-md border border-white/20 bg-black/30 hover:border-lav-500 hover:bg-lav-500/20 px-2.5 py-1 text-xs font-medium text-[#EBD7FF]/95 transition cursor-pointer"
+                                >
+                                  {charName}
+                                </button>
+                              );
+                            })}
                           </div>
                         </>
                       )}

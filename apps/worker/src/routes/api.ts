@@ -91,6 +91,8 @@ apiRoutes.get('/comics', async (c) => {
     const sort = c.req.query('sort') || 'latest';
     const status = c.req.query('status') || 'all';
     const authorSlug = (c.req.query('author') || '').trim();
+    const character = (c.req.query('character') || '').trim();
+    const doujinshi = (c.req.query('doujinshi') || '').trim();
     const featured = c.req.query('featured') || '';
     const incRaw = (c.req.query('inc') || '').trim();
     const excRaw = (c.req.query('exc') || '').trim();
@@ -116,6 +118,14 @@ apiRoutes.get('/comics', async (c) => {
     if (authorSlug) {
       conditions.push('EXISTS (SELECT 1 FROM authors a WHERE a.id = c.author_id AND a.slug = ?)');
       args.push(authorSlug);
+    }
+    if (character) {
+      conditions.push('c.characters LIKE ?');
+      args.push(`%${character}%`);
+    }
+    if (doujinshi) {
+      conditions.push('c.doujinshi LIKE ?');
+      args.push(`%${doujinshi}%`);
     }
     for (const slug of incSlugs) {
       conditions.push(

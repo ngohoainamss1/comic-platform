@@ -153,6 +153,8 @@ export interface FetchComicsParams {
   sort?: string;
   status?: string;
   author?: string;
+  character?: string;
+  doujinshi?: string;
   featured?: string;
   inc?: string[];
   exc?: string[];
@@ -317,6 +319,8 @@ export async function fetchComics(params: FetchComicsParams = {}): Promise<{ ite
   if (params.sort) sp.set('sort', params.sort);
   if (params.status && params.status !== 'all') sp.set('status', params.status);
   if (params.author) sp.set('author', params.author);
+  if (params.character) sp.set('character', params.character);
+  if (params.doujinshi) sp.set('doujinshi', params.doujinshi);
   if (params.featured) sp.set('featured', params.featured);
   if (params.inc && params.inc.length > 0) sp.set('inc', params.inc.join(','));
   if (params.exc && params.exc.length > 0) sp.set('exc', params.exc.join(','));
