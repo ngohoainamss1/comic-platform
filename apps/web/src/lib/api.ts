@@ -43,6 +43,13 @@ export interface GenreItem {
   comic_count?: number;
 }
 
+export interface ChapterSummary {
+  id: number;
+  chapter_number: number;
+  title: string;
+  created_at: string;
+}
+
 export interface ComicSummary {
   id: number;
   slug: string;
@@ -58,6 +65,9 @@ export interface ComicSummary {
   rating_avg: number;
   latest_chapter: number | null;
   latest_chapter_id?: number | null;
+  latest_chapters?: ChapterSummary[];
+  doujinshi?: string;
+  characters?: string;
   updated_at: string;
 }
 

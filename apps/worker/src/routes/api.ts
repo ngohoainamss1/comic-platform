@@ -159,7 +159,7 @@ apiRoutes.get('/comics', async (c) => {
         SELECT c.id, c.slug, c.title, c.description, c.cover_file_id, c.cover_gh_path,
                c.status, COALESCE(c.is_featured, 0) AS is_featured,
                c.views_day, c.views_week, c.views_month, c.views_total,
-               c.rating_avg, c.updated_at,
+               c.rating_avg, c.updated_at, c.doujinshi, c.characters,
                (SELECT MAX(ch.chapter_number) FROM chapters ch WHERE ch.comic_id = c.id) AS latest_chapter,
                (SELECT ch.id FROM chapters ch WHERE ch.comic_id = c.id ORDER BY ch.chapter_number DESC LIMIT 1) AS latest_chapter_id
         FROM comics c
@@ -175,12 +175,24 @@ apiRoutes.get('/comics', async (c) => {
       listRes.rows.map(async (row) => {
         const cf = String(row.cover_file_id || '');
         const cg = String(row.cover_gh_path || '');
+        const comicId = Number(row.id);
+        const chRes = await db.execute({
+          sql: `SELECT id, chapter_number, title, created_at FROM chapters WHERE comic_id = ? ORDER BY chapter_number DESC LIMIT 2`,
+          args: [comicId]
+        });
+        const latestChapters = chRes.rows.map(r => ({
+          id: Number(r.id),
+          chapter_number: Number(r.chapter_number),
+          title: String(r.title || ''),
+          created_at: String(r.created_at || '')
+        }));
+
         return {
-          id: Number(row.id),
+          id: comicId,
           slug: String(row.slug),
           title: String(row.title),
           description: String(row.description || ''),
-          cover_url: await resolveCoverUrl(db, c.env, Number(row.id), cf, cg, ttl),
+          cover_url: await resolveCoverUrl(db, c.env, comicId, cf, cg, ttl),
           status: String(row.status),
           is_featured: Number(row.is_featured || 0),
           views_day: Number(row.views_day || 0),
@@ -188,8 +200,11 @@ apiRoutes.get('/comics', async (c) => {
           views_month: Number(row.views_month || 0),
           views_total: Number(row.views_total || 0),
           rating_avg: Number(row.rating_avg || 5.0),
-          latest_chapter: row.latest_chapter !== null ? Number(row.latest_chapter) : null,
-      latest_chapter_id: row.latest_chapter_id !== null && row.latest_chapter_id !== undefined ? Number(row.latest_chapter_id) : null,
+          latest_chapter: latestChapters.length > 0 ? latestChapters[0].chapter_number : null,
+          latest_chapter_id: latestChapters.length > 0 ? latestChapters[0].id : null,
+          latest_chapters: latestChapters,
+          doujinshi: String(row.doujinshi || ''),
+          characters: String(row.characters || ''),
           updated_at: String(row.updated_at),
         };
       })

@@ -1524,30 +1524,27 @@ export function App() {
                         <h3 className="text-xs sm:text-sm font-semibold text-txt-primary line-clamp-2 group-hover:text-lav-400 transition leading-snug">
                           {comic.title}
                         </h3>
-                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-white/5">
-                          <span
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            triggerSmartRedirect(spotlights, settings, comic.slug);
-                            if (comic.latest_chapter_id) {
-                              openChapter(comic.latest_chapter_id);
-                            } else {
-                              try {
-                                const detail = await fetchComicDetail(comic.slug);
-                                if (detail.chapters && detail.chapters.length > 0) {
-                                  openChapter(detail.chapters[0].id);
-                                  return;
-                                }
-                              } catch {}
-                              openComicDetail(comic.slug);
-                            }
-                          }}
-                          className="font-medium text-txt-focus hover:text-lav-400 cursor-pointer underline decoration-lav-500/50"
-                          title="Đọc chương mới nhất"
-                        >
-                          {comic.latest_chapter !== null ? `Chap ${comic.latest_chapter}` : 'Đang cập nhật'}
-                        </span>
-                          <span className="text-txt-secondary">{formatRelTime(comic.updated_at)}</span>
+                        <div className="flex flex-col gap-1 pt-1 border-t border-white/5 text-[11px]">
+                          {comic.latest_chapters && comic.latest_chapters.length > 0 ? (
+                            comic.latest_chapters.map((ch) => (
+                              <div key={ch.id} className="flex items-center justify-between">
+                                <span
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    triggerSmartRedirect(spotlights, settings, comic.slug);
+                                    openChapter(ch.id);
+                                  }}
+                                  className="font-medium text-txt-focus hover:text-lav-400 cursor-pointer underline decoration-lav-500/50 truncate max-w-[130px]"
+                                  title={ch.title || `Chap ${ch.chapter_number}`}
+                                >
+                                  {ch.title || `Chap ${ch.chapter_number}`}
+                                </span>
+                                <span className="text-txt-secondary shrink-0">{formatRelTime(ch.created_at)}</span>
+                              </div>
+                            ))
+                          ) : (
+                            <span className="text-txt-secondary">Đang cập nhật</span>
+                          )}
                         </div>
                       </div>
                     </article>
