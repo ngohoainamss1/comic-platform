@@ -155,6 +155,7 @@ adminRoutes.patch('/comics/:id', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       title?: string; alt_titles?: string; description?: string; status?: string;
       is_featured?: number; is_hidden?: number; author_name?: string; genre_ids?: number[];
+      doujinshi?: string; characters?: string;
     };
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
@@ -163,6 +164,8 @@ adminRoutes.patch('/comics/:id', async (c) => {
     if (typeof body.title === 'string' && body.title.trim()) { sets.push('title = ?'); args.push(body.title.trim()); }
     if (typeof body.alt_titles === 'string') { sets.push('alt_titles = ?'); args.push(body.alt_titles.trim()); }
     if (typeof body.description === 'string') { sets.push('description = ?'); args.push(body.description.trim()); }
+    if (typeof body.doujinshi === 'string') { sets.push('doujinshi = ?'); args.push(body.doujinshi.trim()); }
+    if (typeof body.characters === 'string') { sets.push('characters = ?'); args.push(body.characters.trim()); }
     if (body.status === 'ongoing' || body.status === 'completed') { sets.push('status = ?'); args.push(body.status); }
     if (body.is_featured !== undefined) { sets.push('is_featured = ?'); args.push(body.is_featured ? 1 : 0); }
     if (body.is_hidden !== undefined) { sets.push('is_hidden = ?'); args.push(body.is_hidden ? 1 : 0); }

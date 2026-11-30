@@ -1890,6 +1890,30 @@ export function App() {
                         {selectedComic.translator || 'Đang cập nhật'}
                       </div>
 
+                      {selectedComic.doujinshi && (
+                        <>
+                          <div className="text-txt-secondary w-28 font-medium">Doujinshi:</div>
+                          <div className="flex flex-wrap gap-2 justify-self-start">
+                            <span className="inline-flex items-center rounded-md border border-white/20 bg-black/30 px-2.5 py-1 text-xs font-medium text-txt-primary">
+                              {selectedComic.doujinshi}
+                            </span>
+                          </div>
+                        </>
+                      )}
+
+                      {selectedComic.characters && (
+                        <>
+                          <div className="text-txt-secondary w-28 font-medium">Nhân vật:</div>
+                          <div className="flex flex-wrap gap-2 justify-self-start">
+                            {selectedComic.characters.split(',').map((cItem) => (
+                              <span key={cItem.trim()} className="inline-flex items-center rounded-md border border-white/20 bg-black/30 px-2.5 py-1 text-xs font-medium text-txt-primary">
+                                {cItem.trim()}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
                       <div className="text-txt-secondary w-28 font-medium">Cập nhật:</div>
                       <time className="text-txt-primary font-medium">
                         {formatRelTime(selectedComic.updated_at)}

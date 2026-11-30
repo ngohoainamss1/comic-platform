@@ -288,6 +288,8 @@ apiRoutes.get('/comics/:slug', async (c) => {
         cover_url: coverUrl,
         status: String(comic.status),
         translator: String(comic.translator || ''),
+        doujinshi: String(comic.doujinshi || ''),
+        characters: String(comic.characters || ''),
         likes_count: Number(comic.likes_count || 0),
         views_total: Number(comic.views_total || 0),
         rating_avg: Number(comic.rating_avg || 5.0),

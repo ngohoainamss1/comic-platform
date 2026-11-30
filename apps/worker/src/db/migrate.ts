@@ -118,7 +118,9 @@ export async function ensureSchemaMigrated(db: Client): Promise<void> {
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_smart_redirect_enabled', '1')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_cooldown_hours', '6')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_daily_cap', '2')`,
-      `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_trigger_chance', '40')`
+      `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_trigger_chance', '40')`,
+      `ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''`,
+      `ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''`
     ];
 
     statements.push(`CREATE INDEX IF NOT EXISTS idx_spotlight_campaigns_active 

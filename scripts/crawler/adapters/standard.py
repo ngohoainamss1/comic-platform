@@ -410,6 +410,28 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if translator.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             translator = ""
 
+        doujinshi = ""
+        for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+            txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+            m_d = re.match(r"^(?:doujinshi|parody|source)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
+            if m_d:
+                doujinshi = m_d.group(1).strip()
+                break
+        doujinshi = re.sub(r"\s+\d+$", "", doujinshi).strip()
+        if doujinshi.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
+            doujinshi = ""
+
+        characters = ""
+        for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+            txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+            m_c = re.match(r"^(?:nhân vật|characters?)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
+            if m_c:
+                characters = m_c.group(1).strip()
+                break
+        characters = re.sub(r"\s+\d+$", "", characters).strip()
+        if characters.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
+            characters = ""
+
         likes_count = 0
         likes_el = soup.select_one(".like-count, .likes-count, [aria-label*='thích'], [aria-label*='likes']")
         if likes_el:
@@ -444,6 +466,8 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             chapters=chapters,
             author=author,
             translator=translator,
+            doujinshi=doujinshi,
+            characters=characters,
             likes_count=likes_count,
         )
 

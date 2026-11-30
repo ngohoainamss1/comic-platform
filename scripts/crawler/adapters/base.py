@@ -28,6 +28,8 @@ class ComicDetail:
     chapters: list[ChapterInfo]
     author: str = ""
     translator: str = ""
+    doujinshi: str = ""
+    characters: str = ""
     likes_count: int = 0
 
 

@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS comics (
     status TEXT DEFAULT 'ongoing',
     author_id INTEGER DEFAULT NULL,
     translator TEXT DEFAULT '',
+    doujinshi TEXT DEFAULT '',
+    characters TEXT DEFAULT '',
     likes_count INTEGER DEFAULT 0,
     is_featured INTEGER DEFAULT 0,
     is_hidden INTEGER DEFAULT 0,

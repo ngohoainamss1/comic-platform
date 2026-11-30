@@ -81,6 +81,8 @@ export interface ComicDetail extends ComicSummary {
   description: string;
   rating_count: number;
   translator?: string;
+  doujinshi?: string;
+  characters?: string;
   likes_count?: number;
   author?: AuthorItem | null;
   same_author_comics?: ComicSummary[];
