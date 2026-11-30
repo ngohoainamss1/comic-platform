@@ -2,8 +2,32 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getDb } from '../db/client';
 import { ensureSchemaMigrated } from '../db/migrate';
-import { hashPassword, verifyPassword, signUserToken } from '../utils/crypto';
+import { hashPassword, verifyPassword, signUserToken, signImageUrl } from '../utils/crypto';
 import { requireUserAuth } from '../middleware/userAuth';
+
+async function resolveCoverUrl(db: any, env: Env, comicId: number, cf: string, cg: string, ttl: number): Promise<string> {
+  if (cf) {
+    return await signImageUrl(cf, env.HMAC_SECRET_KEY, ttl, cg);
+  }
+  try {
+    const pageRes = await db.execute({
+      sql: `SELECT p.tg_file_id, p.gh_fallback_path FROM chapter_pages p 
+            JOIN chapters ch ON p.chapter_id = ch.id 
+            WHERE ch.comic_id = ? 
+            ORDER BY ch.chapter_number ASC, p.page_index ASC 
+            LIMIT 1`,
+      args: [comicId]
+    });
+    if (pageRes.rows.length > 0) {
+      const pf = String(pageRes.rows[0].tg_file_id || '');
+      const pg = String(pageRes.rows[0].gh_fallback_path || '');
+      if (pf) {
+        return await signImageUrl(pf, env.HMAC_SECRET_KEY, ttl, pg);
+      }
+    }
+  } catch {}
+  return '';
+}
 
 export const authRoutes = new Hono<{ Bindings: Env; Variables: { user: { id: number; username: string; role: string } } }>();
 
@@ -233,7 +257,6 @@ authRoutes.get('/library', requireUserAuth, async (c) => {
     ]);
 
     const ttl = Number(c.env.IMAGE_TOKEN_TTL_SECONDS || 900);
-    const { signImageUrl } = await import('../utils/crypto');
 
     const bookmarks = await Promise.all(
       bmRes.rows.map(async (row) => {
@@ -244,7 +267,7 @@ authRoutes.get('/library', requireUserAuth, async (c) => {
           slug: String(row.slug),
           title: String(row.title),
           description: String(row.description || ''),
-          cover_url: cf ? await signImageUrl(cf, c.env.HMAC_SECRET_KEY, ttl, cg) : '',
+          cover_url: await resolveCoverUrl(db, c.env, Number(row.id), cf, cg, ttl),
           status: String(row.status),
           views_day: Number(row.views_day || 0),
           views_week: Number(row.views_week || 0),
@@ -264,7 +287,7 @@ authRoutes.get('/library', requireUserAuth, async (c) => {
         return {
           slug: String(row.slug),
           title: String(row.title),
-          cover_url: cf ? await signImageUrl(cf, c.env.HMAC_SECRET_KEY, ttl, cg) : '',
+          cover_url: await resolveCoverUrl(db, c.env, Number(row.comic_id), cf, cg, ttl),
           chapter_id: Number(row.chapter_id),
           chapter_number: Number(row.chapter_number),
           progress: Number(row.progress || 0),
