@@ -134,3 +134,23 @@ a {
   mix-blend-mode: multiply;
   transition: opacity 0.5s ease;
 }
+
+/* ==================== PERFORMANCE & BUTTERY SMOOTH ENHANCEMENTS ==================== */
+img {
+  content-visibility: auto;
+}
+
+img[data-page-idx], .gpu-accelerated, .comic-card-item {
+  transform: translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Smooth hardware accelerated scrolling */
+.smooth-scroll-container {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+
