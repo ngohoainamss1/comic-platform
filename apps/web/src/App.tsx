@@ -2072,12 +2072,16 @@ export function App() {
                       >
                         <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
                           <span className="text-txt-primary group-hover:text-lav-400 min-w-0 text-sm sm:text-base font-medium truncate">
-                            Chap {ch.chapter_number}
-                            {ch.title ? ` — ${ch.title}` : ''}
+                            {ch.title || `Chap ${ch.chapter_number}`}
                           </span>
-                          <span className="text-xs text-txt-secondary shrink-0">
-                            {formatRelTime(ch.created_at)}
-                          </span>
+                          <div className="flex items-center gap-3 text-xs text-txt-secondary shrink-0">
+                            {ch.views > 0 && (
+                              <span className="flex items-center gap-1">
+                                <Eye className="w-3.5 h-3.5" /> {formatViews(ch.views)}
+                              </span>
+                            )}
+                            <span>{formatRelTime(ch.created_at)}</span>
+                          </div>
                         </div>
                       </button>
                     ))}
