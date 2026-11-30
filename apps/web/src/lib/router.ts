@@ -1,6 +1,6 @@
 export type LeaderboardCategory = 'manga' | 'artists' | 'translator' | 'member' | 'waifu';
 export type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'all-time';
-export type ViewMode = 'home' | 'browse' | 'ranking' | 'library' | 'detail' | 'reader' | 'admin' | 'summon' | 'profile' | 'genres-directory' | 'leaderboard';
+export type ViewMode = 'home' | 'browse' | 'ranking' | 'library' | 'detail' | 'reader' | 'admin' | 'summon' | 'profile' | 'genres-directory' | 'leaderboard' | 'advanced-search';
 export type ModalType = 'filter' | 'backup' | null;
 
 export interface RouteState {
@@ -87,7 +87,11 @@ export function parseRouteFromLocation(loc: Location = window.location): RouteSt
     return { view: 'reader', chapterId: Number.isFinite(chapterId) ? chapterId : undefined };
   }
 
-  if (path === '/browse' || path === '/search' || path === '/search/advanced') {
+  if (path === '/search/advanced') {
+    return { view: 'advanced-search' };
+  }
+
+  if (path === '/browse' || path === '/search') {
     const q = searchParams.get('q') || undefined;
     const sort = searchParams.get('sort') || undefined;
     const status = searchParams.get('status') || undefined;
@@ -137,6 +141,8 @@ export function buildUrlFromRoute(route: RouteState): string {
   switch (route.view) {
     case 'genres-directory':
       return '/genres';
+    case 'advanced-search':
+      return '/search/advanced';
     case 'admin':
       return '/admin';
     case 'summon':

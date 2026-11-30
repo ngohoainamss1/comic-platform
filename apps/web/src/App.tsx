@@ -80,6 +80,7 @@ import { AuthModal } from './components/AuthModal';
 import { CommentSection } from './components/CommentSection';
 import { LeaderboardView } from './components/LeaderboardView';
 import { RecentCommentsWidget } from './components/RecentCommentsWidget';
+import { AdvancedSearchView } from './components/AdvancedSearchView';
 
 function formatViews(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -523,6 +524,26 @@ export function App() {
     return list;
   }, [selectedComic, chapterSearch, chapterSortAsc]);
 
+  if (view === 'advanced-search') {
+    return (
+      <div className="min-h-dvh bg-[#121318] text-txt-primary pb-14 selection:bg-lav-500/30">
+        <header className="flex w-full flex-col sticky top-0 z-40 bg-bgc-header pt-safe border-b border-bd-default">
+          <div className="container-page mx-auto flex items-center justify-between px-4 py-3">
+            <button
+              onClick={() => navigateTo({ view: 'home' })}
+              className="flex items-center gap-2 text-white font-bold cursor-pointer"
+            >
+              <BookOpen className="w-5 h-5 text-lav-400" /> Trở về trang chủ
+            </button>
+          </div>
+        </header>
+        <main className="container-page mx-auto px-4 pt-6">
+          <AdvancedSearchView genres={genres} onNavigate={navigateTo} />
+        </main>
+      </div>
+    );
+  }
+
   if (view === 'admin') {
     return (
       <AdminPanel
@@ -670,10 +691,7 @@ export function App() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      pushModalState('filter');
-                      setShowFilterModal(true);
-                    }}
+                    onClick={() => navigateTo({ view: 'advanced-search' })}
                     aria-label="Mở tìm kiếm nâng cao"
                     className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-lav-500 bg-bgc-layer2/80 hover:bg-lav-500/15 px-3.5 py-1.5 text-xs font-semibold text-txt-focus transition"
                   >
