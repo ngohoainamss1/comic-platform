@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Columns,
   Flag,
   Flame,
@@ -13,6 +14,7 @@ import {
   Play,
   ScrollText,
   Settings,
+  Check,
   X,
 } from 'lucide-react';
 import {
@@ -69,6 +71,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
   const [hudVisible, setHudVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chapterModalOpen, setChapterModalOpen] = useState(false);
 
   const [maxWidthPct, setMaxWidthPct] = useState<number>(() => {
     const saved = Number(localStorage.getItem('vr_reader_width') || '100');
@@ -85,6 +88,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
   const subPixelRef = useRef<number>(0);
+  const lastScrollYRef = useRef<number>(0);
 
   const horizontalScrollRef = useRef<HTMLDivElement | null>(null);
   const verticalContainerRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +98,23 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const [reportDetail, setReportDetail] = useState('');
   const [reportMsg, setReportMsg] = useState('');
   const [reportSending, setReportSending] = useState(false);
+
+  // Auto-hide HUD on scroll down, show on scroll up
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      if (currentScrollY > lastScrollYRef.current + 12 && currentScrollY > 100) {
+        setHudVisible(false);
+        setSettingsOpen(false);
+        setChapterModalOpen(false);
+      } else if (currentScrollY < lastScrollYRef.current - 12 || currentScrollY <= 40) {
+        setHudVisible(true);
+      }
+      lastScrollYRef.current = currentScrollY;
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     setCurrentPageIdx(0);
@@ -283,9 +304,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   return (
     <div className={`min-h-dvh flex flex-col select-none transition-colors duration-300 ${THEME_BG[theme]}`}>
-      {/* Thanh điều hướng trên cùng kèm Dropdown chọn nhanh chương */}
+      {/* Thanh điều hướng trên cùng */}
       {hudVisible && (
-        <header className="fixed top-0 inset-x-0 z-50 bg-[#09090d]/90 backdrop-blur-2xl border-b border-white/10 pt-[calc(0.625rem+var(--sat))] px-safe pb-2.5 shadow-lg">
+        <header className="fixed top-0 inset-x-0 z-50 bg-[#09090d]/90 backdrop-blur-2xl border-b border-white/10 pt-[calc(0.625rem+var(--sat))] px-safe pb-2.5 shadow-lg transition-transform duration-300">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 px-3 sm:px-5">
             <button
               onClick={onBack}
@@ -297,24 +318,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
             <div className="flex items-center gap-2 flex-1 min-w-0 justify-center">
               <div className="text-center min-w-0">
-                <p className="text-xs font-bold text-white truncate max-w-[140px] sm:max-w-[220px]">{data.chapter.comic_title}</p>
+                <p className="text-xs font-bold text-white truncate max-w-[200px] sm:max-w-[300px]">
+                  {data.chapter.comic_title} — Chap {data.chapter.chapter_number}
+                </p>
               </div>
-              {data.all_chapters && data.all_chapters.length > 0 && (
-                <select
-                  value={data.chapter.id}
-                  onChange={(e) => {
-                    const cid = Number(e.target.value);
-                    if (cid) onOpenChapter(cid);
-                  }}
-                  className="bg-black/60 border border-white/15 rounded-xl px-2.5 py-1 text-xs text-lav-300 font-bold outline-none max-w-[120px] sm:max-w-[160px]"
-                >
-                  {data.all_chapters.map((ch) => (
-                    <option key={ch.id} value={ch.id} className="bg-[#121218] text-white">
-                      Chap {ch.chapter_number}{ch.title ? ` — ${ch.title}` : ''}
-                    </option>
-                  ))}
-                </select>
-              )}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -326,11 +333,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                 <Flag className="w-4 h-4" />
               </button>
               <button
-                onClick={() => setSettingsOpen((s) => !s)}
+                onClick={() => setSettingsOpen(true)}
                 title="Cài đặt trình đọc"
-                className={`p-2 rounded-xl transition min-w-[38px] min-h-[38px] flex items-center justify-center ${
-                  settingsOpen ? 'bg-rose-500 text-white' : 'bg-white/5 hover:bg-white/10 text-zinc-200'
-                }`}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 transition min-w-[38px] min-h-[38px] flex items-center justify-center"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -339,71 +344,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         </header>
       )}
 
-      {/* Bảng cài đặt nhanh */}
-      {settingsOpen && hudVisible && (
-        <div className="fixed inset-x-0 bottom-0 sm:inset-auto sm:top-14 sm:right-6 z-50 w-full sm:w-80 rounded-t-3xl sm:rounded-2xl bg-[#121218]/95 backdrop-blur-2xl border border-white/10 p-5 sm:p-4 shadow-2xl space-y-4 pb-[calc(1.25rem+var(--sab))] sm:pb-4 max-h-[85dvh] overflow-y-auto">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Cài đặt trình đọc</span>
-            <button onClick={() => setSettingsOpen(false)} className="text-zinc-400 hover:text-white p-2">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-zinc-400">
-              <span>Chiều rộng khung đọc</span>
-              <span className="font-bold text-rose-400">{maxWidthPct}%</span>
-            </div>
-            <input
-              type="range"
-              min={60}
-              max={100}
-              step={5}
-              value={maxWidthPct}
-              onChange={(e) => setMaxWidthPct(Number(e.target.value))}
-              className="w-full accent-rose-500 py-2"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-xs text-zinc-400 block">Màu nền bảo vệ mắt</span>
-            <div className="grid grid-cols-3 gap-2">
-              {([
-                ['oled', 'Đen OLED'],
-                ['dim', 'Xám dịu'],
-                ['warm', 'Ấm mắt'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => setTheme(key)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition ${
-                    theme === key
-                      ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                      : 'bg-white/5 border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="flex items-center justify-between text-xs text-zinc-300 cursor-pointer py-1">
-            <span>Tách khoảng cách giữa các ảnh</span>
-            <input
-              type="checkbox"
-              checked={gapMode}
-              onChange={(e) => setGapMode(e.target.checked)}
-              className="accent-rose-500 w-4 h-4"
-            />
-          </label>
-        </div>
-      )}
-
       {/* Vùng hiển thị ảnh chính */}
       <main
         onClick={handleStageClick}
-        className="flex-1 w-full flex flex-col items-center pt-16 pb-28"
+        className="flex-1 w-full flex flex-col items-center pt-16 pb-32"
       >
         {totalPages === 0 ? (
           <div className="py-24 text-center text-zinc-400">Chương này chưa có trang ảnh nào.</div>
@@ -413,23 +357,17 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             style={{ width: `${maxWidthPct}%` }}
             className={`max-w-4xl mx-auto flex flex-col items-center ${gapMode ? 'gap-3 px-2' : 'gap-0'}`}
           >
-            {data.pages.map((p, idx) => {
-              const midRule = spotlights?.find((s: SpotlightCampaign) => s.placement === 'reader_mid');
-              const midInsertIdx = midRule ? Math.min(totalPages - 2, Math.max(1, (midRule.trigger_page || 4) - 1)) : 3;
-              return (
-                <React.Fragment key={`${data.chapter.id}-${p.index}-${idx}`}>
-                  <img
-                    data-page-idx={idx}
-                    src={resolveAssetUrl(p.url)}
-                    alt={`Trang ${idx + 1}`}
-                    loading={idx < 3 ? 'eager' : 'lazy'}
-                    decoding="async"
-                    className="w-full h-auto block select-none bg-zinc-900/40"
-                  />
-                  
-                </React.Fragment>
-              );
-            })}
+            {data.pages.map((p, idx) => (
+              <img
+                key={`${data.chapter.id}-${p.index}-${idx}`}
+                data-page-idx={idx}
+                src={resolveAssetUrl(p.url)}
+                alt={`Trang ${idx + 1}`}
+                loading={idx < 3 ? 'eager' : 'lazy'}
+                decoding="async"
+                className="w-full h-auto block select-none bg-zinc-900/40"
+              />
+            ))}
 
             {/* Khối chuyển chương cuối trang */}
             <div className="w-full max-w-2xl px-4 py-8 space-y-4">
@@ -483,7 +421,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   </button>
                   <button
                     disabled={!data.next_chapter}
-                    onClick={() => data.next_chapter && onOpenChapter(data.next_chapter.id)}
+                    onClick={() => {
+                      onTriggerAffiliate?.();
+                      data.next_chapter && onOpenChapter(data.next_chapter.id);
+                    }}
                     className="flex-[2] py-2.5 rounded-xl bg-gradient-to-r from-lav-500 to-mag-500 hover:brightness-110 disabled:opacity-30 font-bold text-xs text-white flex items-center justify-center gap-1 shadow-md shadow-lav-500/25 transition"
                   >
                     Chương sau <ChevronRight className="w-4 h-4" />
@@ -492,7 +433,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </div>
             </div>
 
-            {/* Truyện Gợi Ý ở cuối chap: CÓ THỂ BẠN SẼ THÍCH */}
+            {/* Truyện Gợi Ý */}
             {data.recommended_comics && data.recommended_comics.length > 0 && (
               <div className="w-full max-w-3xl px-4 pt-4 pb-8 space-y-3">
                 <h3 className="text-sm font-bold uppercase text-white flex items-center gap-2 border-l-4 border-lav-500 pl-3">
@@ -523,7 +464,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               </div>
             )}
 
-            {/* Khu vực Bình luận dưới Chapter */}
+            {/* Bình luận */}
             <div className="w-full max-w-3xl px-4 pt-4 pb-12">
               <CommentSection
                 comicId={data.chapter.comic_id}
@@ -566,7 +507,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               )}
             </div>
 
-            {/* Bình luận dưới Chapter cho chế độ lật trang */}
             <div className="w-full max-w-3xl px-4 pt-8 pb-12">
               <CommentSection
                 comicId={data.chapter.comic_id}
@@ -580,68 +520,171 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         )}
       </main>
 
-      {/* NÚT DỪNG NỔI GỌN GÀNG Ở GÓC PHẢI DƯỚI KHI TỰ CUỘN */}
-      {autoScrollPps > 0 && readMode === 'vertical' && (
-        <div className="fixed bottom-24 right-4 z-50">
-          <button
-            onClick={() => setAutoScrollPps(0)}
-            className="bg-rose-500/95 hover:bg-rose-600 backdrop-blur-xl px-4 py-2.5 rounded-full text-xs font-black text-white shadow-[0_8px_25px_rgba(244,63,94,0.5)] flex items-center gap-1.5 transition animate-pulse cursor-pointer border border-white/20 min-h-[40px]"
-          >
-            <Pause className="w-4 h-4" /> Dừng tự cuộn
-          </button>
-        </div>
-      )}
-
-      {/* Nút nổi trạng thái nhỏ khi ẩn HUD */}
-      {!hudVisible && totalPages > 0 && autoScrollPps === 0 && (
-        <div className="fixed bottom-[calc(1rem+var(--sab))] right-[calc(1rem+var(--sar))] z-40 flex items-center gap-2">
-          <div className="bg-black/70 backdrop-blur-xl border border-white/10 px-3 py-1.5 rounded-full text-[11px] font-black text-white shadow-lg">
-            {currentPageIdx + 1} / {totalPages}
-          </div>
-        </div>
-      )}
-
-      {/* Thanh công cụ dưới cùng (Đã làm gọn) */}
+      {/* Floating Bottom Navigation Pill (y hệt ảnh mẫu) */}
       {hudVisible && (
-        <footer className="fixed bottom-0 inset-x-0 z-50 bg-[#09090d]/92 backdrop-blur-2xl border-t border-white/10 pb-[calc(0.5rem+var(--sab))] px-safe pt-2.5 shadow-[0_-10px_40px_rgba(0,0,0,0.6)]">
-          <div className="max-w-2xl mx-auto flex items-center justify-between gap-3 px-3">
+        <footer className="fixed bottom-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none transition-transform duration-300">
+          <div className="pointer-events-auto bg-[#171822]/95 backdrop-blur-2xl border border-white/15 px-3 py-2 rounded-2xl shadow-2xl flex items-center gap-3 max-w-sm w-full justify-between">
             <button
               disabled={!data.prev_chapter}
               onClick={() => data.prev_chapter && onOpenChapter(data.prev_chapter.id)}
-              className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-35 text-xs font-semibold flex items-center gap-1 transition"
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-30 text-white transition flex items-center justify-center min-w-[38px] min-h-[38px] cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" /> Trước
+              <ChevronLeft className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setReadMode((m) => (m === 'vertical' ? 'horizontal' : 'vertical'))}
-                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold flex items-center gap-1.5 transition"
-              >
-                {readMode === 'vertical' ? (
-                  <>
-                    <ScrollText className="w-3.5 h-3.5 text-lav-400" /> Cuộn dọc
-                  </>
-                ) : (
-                  <>
-                    <Columns className="w-3.5 h-3.5 text-sky-400" /> Lật trang
-                  </>
-                )}
-              </button>
-              <span className="text-xs font-bold text-zinc-300 px-1">
-                {currentPageIdx + 1} / {totalPages}
+            <button
+              onClick={() => setChapterModalOpen(true)}
+              className="flex items-center gap-2 flex-1 min-w-0 justify-center px-2 py-1.5 rounded-xl hover:bg-white/5 transition text-center cursor-pointer"
+            >
+              <span className="text-xs sm:text-sm font-bold text-white truncate">
+                {data.chapter.comic_title} — Chap {data.chapter.chapter_number}
               </span>
-            </div>
+              <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
+            </button>
 
             <button
               disabled={!data.next_chapter}
-              onClick={() => data.next_chapter && onOpenChapter(data.next_chapter.id)}
-              className="px-3 py-2 rounded-xl bg-gradient-to-r from-lav-500 to-mag-500 hover:brightness-110 disabled:opacity-35 text-xs font-bold text-white flex items-center gap-1 transition shadow"
+              onClick={() => {
+                onTriggerAffiliate?.();
+                data.next_chapter && onOpenChapter(data.next_chapter.id);
+              }}
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-30 text-white transition flex items-center justify-center min-w-[38px] min-h-[38px] cursor-pointer"
             >
-              Sau <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white transition flex items-center justify-center min-w-[38px] min-h-[38px] cursor-pointer"
+            >
+              <Settings className="w-5 h-5" />
             </button>
           </div>
         </footer>
+      )}
+
+      {/* Modal Chọn Chương */}
+      {chapterModalOpen && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#14151a] border border-white/15 p-5 space-y-4 shadow-2xl pb-[calc(1.5rem+var(--sab))] sm:pb-5 max-h-[80dvh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-extrabold text-base text-white">Chọn chương</h3>
+                <p className="text-xs text-zinc-400">
+                  {data.all_chapters?.length || 1} chương · Đang đọc {data.chapter.comic_title}
+                </p>
+              </div>
+              <button onClick={() => setChapterModalOpen(false)} className="text-zinc-400 hover:text-white p-2">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              {data.all_chapters?.map((ch) => {
+                const isCurrent = ch.id === data.chapter.id;
+                return (
+                  <button
+                    key={ch.id}
+                    onClick={() => {
+                      setChapterModalOpen(false);
+                      onOpenChapter(ch.id);
+                    }}
+                    className={`w-full px-4 py-3 rounded-xl text-left text-xs sm:text-sm font-semibold flex items-center justify-between transition ${
+                      isCurrent
+                        ? 'bg-lav-500/20 border border-lav-500 text-lav-300'
+                        : 'bg-white/5 hover:bg-white/10 text-zinc-200'
+                    }`}
+                  >
+                    <span>Chap {ch.chapter_number}{ch.title ? ` — ${ch.title}` : ''}</span>
+                    {isCurrent && <Check className="w-4 h-4 text-lav-400" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-white/10">
+              <button
+                onClick={() => {
+                  setChapterModalOpen(false);
+                  onBack();
+                }}
+                className="w-full py-3 rounded-xl bg-white/5 hover:bg-white/10 text-xs sm:text-sm font-bold text-lav-400 flex items-center justify-between px-4 transition cursor-pointer"
+              >
+                <span>Trang giới thiệu truyện</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tùy Chọn Đọc (Settings) */}
+      {settingsOpen && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[#14151a] border border-white/15 p-5 space-y-5 shadow-2xl pb-[calc(1.5rem+var(--sab))] sm:pb-5">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h3 className="font-extrabold text-base text-white">Tùy chọn đọc</h3>
+                <p className="text-xs text-zinc-400">Điều chỉnh cách hiển thị truyện.</p>
+              </div>
+              <button onClick={() => setSettingsOpen(false)} className="text-zinc-400 hover:text-white p-2">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-zinc-400">Chế độ đọc</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setReadMode('vertical')}
+                  className={`py-3 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                    readMode === 'vertical'
+                      ? 'bg-lav-500/20 border-lav-500 text-lav-300'
+                      : 'bg-white/5 border-white/10 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Dọc
+                </button>
+                <button
+                  onClick={() => setReadMode('horizontal')}
+                  className={`py-3 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                    readMode === 'horizontal'
+                      ? 'bg-lav-500/20 border-lav-500 text-lav-300'
+                      : 'bg-white/5 border-white/10 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Ngang
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-zinc-400">Máy chủ ảnh</span>
+              <div className="relative">
+                <select className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none">
+                  <option>Tự động</option>
+                  <option>Dự phòng (CDN 2)</option>
+                  <option>Telegram Storage</option>
+                </select>
+                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
+              </div>
+              <p className="text-[11px] text-zinc-500">Tự đổi nguồn khi ảnh lỗi. Chọn Dự phòng nếu ảnh vẫn khó tải.</p>
+            </div>
+
+            {readMode === 'horizontal' && (
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-zinc-400">Hướng đọc</span>
+                <div className="relative">
+                  <select className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none">
+                    <option>Trái → phải</option>
+                    <option>Phải → trái</option>
+                  </select>
+                  <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Modal Báo lỗi chương */}
@@ -692,14 +735,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <button
                 type="button"
                 onClick={() => setReportOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-zinc-300 min-h-[40px]"
+                className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-zinc-300 min-h-[40px] cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={reportSending}
-                className="px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-xs font-bold text-white min-h-[40px]"
+                className="px-5 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 disabled:opacity-50 text-xs font-bold text-white min-h-[40px] cursor-pointer"
               >
                 {reportSending ? 'Đang gửi...' : 'Gửi báo lỗi'}
               </button>
