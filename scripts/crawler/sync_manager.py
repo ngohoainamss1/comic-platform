@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 import httpx
 import libsql_client
+from bs4 import BeautifulSoup
 from slugify import slugify
 from dotenv import load_dotenv
 
@@ -971,6 +972,17 @@ def is_chapter_url(url: str) -> bool:
     return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
 
 
+def is_comic_detail_url(url: str) -> bool:
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    parts = [p for p in path.split("/") if p]
+    if not parts:
+        return False
+    if parts[0].lower() in {"danh-sach", "truyen-tranh", "the-loai", "genres", "search", "browse", "ranking", "library", "admin"}:
+        return False
+    return len(parts) >= 2 and any(k in parts[0].lower() for k in ("truyen-hentai", "manga", "truyen", "comic"))
+
+
 def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT, fix_chapters: list[float] | None = None, force: bool = False):
     run_t0 = time.monotonic()
     db_state = {"client": get_db()}
@@ -1132,26 +1144,64 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             return
 
         if mode == "single-url":
-            parsed = urlparse(single_comic_url)
-            origin = f"{parsed.scheme}://{parsed.netloc}"
-            sources = db_exec(
-                db_state,
-                "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
-                [f"%{parsed.netloc}%"],
-            ).rows
-            if not sources:
-                db_exec(
-                    db_state,
-                    "INSERT INTO sync_sources (name, base_url, feed_url, adapter_type, is_active) VALUES (?, ?, ?, 'standard', 0)",
-                    [parsed.netloc, origin, single_comic_url],
-                )
+            if not single_comic_url:
+                mode = "auto"
+            else:
+                parsed = urlparse(single_comic_url)
+                origin = f"{parsed.scheme}://{parsed.netloc}"
+                is_detail = is_comic_detail_url(single_comic_url)
+
                 sources = db_exec(
                     db_state,
                     "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
                     [f"%{parsed.netloc}%"],
                 ).rows
-            src_id, _, base_url, feed_url = int(sources[0][0]), str(sources[0][1]), str(sources[0][2]), str(sources[0][3])
-            scan_comic_url(src_id, base_url, feed_url, single_comic_url)
+                if not sources:
+                    db_exec(
+                        db_state,
+                        "INSERT INTO sync_sources (name, base_url, feed_url, adapter_type, is_active) VALUES (?, ?, ?, 'standard', 1)",
+                        [parsed.netloc, origin, f"{origin}/danh-sach"],
+                    )
+                    sources = db_exec(
+                        db_state,
+                        "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
+                        [f"%{parsed.netloc}%"],
+                    ).rows
+                src_id, _, base_url, feed_url = int(sources[0][0]), str(sources[0][1]), str(sources[0][2]), str(sources[0][3])
+
+                if is_detail:
+                    scan_comic_url(src_id, base_url, feed_url, single_comic_url)
+                else:
+                    print(f"[Catalog Crawl] Phát hiện URL trang chủ/danh mục ({single_comic_url}), tiến hành quét và cào toàn bộ truyện từ website...")
+                    adapter = get_adapter(base_url, feed_url)
+                    all_comic_urls = []
+                    for page in range(1, 25):
+                        catalog_url = f"{origin}/danh-sach?page={page}" if page > 1 else f"{origin}/danh-sach"
+                        try:
+                            print(f"  [Đang quét trang {page}] {catalog_url}")
+                            html = adapter._get(catalog_url, referer=origin)
+                            soup = BeautifulSoup(html, "html.parser")
+                            links = soup.select("a[href*='/truyen-hentai/'], a[href*='/manga/'], a[href*='/truyen/']")
+                            found = 0
+                            for a in links:
+                                href = adapter._normalize_url(a.get("href", ""), catalog_url)
+                                if is_comic_detail_url(href) and href not in all_comic_urls:
+                                    all_comic_urls.append(href)
+                                    found += 1
+                            print(f"    -> Tìm thấy {found} bộ truyện.")
+                            if found == 0 and page > 1:
+                                break
+                        except Exception as e:
+                            print(f"    [Lỗi quét trang {page}]: {e}")
+                            break
+                    
+                    print(f"[Catalog Crawl] Tổng cộng thu thập được {len(all_comic_urls)} bộ truyện. Đang thêm vào hàng đợi cào...")
+                    for c_url in all_comic_urls:
+                        try:
+                            scan_comic_url(src_id, base_url, feed_url, c_url)
+                        except Exception as e:
+                            print(f"  [Lỗi queue {c_url}]: {e}")
+                    mode = "auto"
         else:
             # 2A. Quét Smart Watchlist đến hạn (ưu tiên các bộ đã theo dõi, kể cả bộ từng cào lẻ!)
             if mode == "deep-sweep":
