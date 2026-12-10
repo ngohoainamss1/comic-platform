@@ -103,8 +103,15 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
     });
   }
 
-  let upstreamRes = await fetchFromTelegram(fileId, c.env.TG_BOT_TOKEN);
-  let sourceHeader = 'telegram';
+  let upstreamRes: Response | null = null;
+  let sourceHeader = '';
+
+  if (c.env.TG_BOT_TOKEN) {
+    upstreamRes = await fetchFromTelegram(fileId, c.env.TG_BOT_TOKEN);
+    if (upstreamRes) {
+      sourceHeader = 'telegram';
+    }
+  }
 
   if (!upstreamRes && ghFallbackPath) {
     upstreamRes = await fetchFromGithubBackup(
@@ -112,7 +119,9 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
       c.env.GH_BACKUP_REPO,
       c.env.GH_TOKEN
     );
-    sourceHeader = 'github-backup';
+    if (upstreamRes) {
+      sourceHeader = 'github-backup';
+    }
   }
 
   if (!upstreamRes || !upstreamRes.body) {

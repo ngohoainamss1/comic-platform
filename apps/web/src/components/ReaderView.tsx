@@ -4,6 +4,8 @@ import type { SpotlightCampaign } from '../lib/api';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -302,6 +304,33 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   const currentPage = data.pages[currentPageIdx];
   const currentIsTall = currentPage && currentPage.width > 0 && currentPage.height / currentPage.width > 1.75;
 
+  const scrollToTop = () => {
+    if (readMode === 'horizontal') {
+      setCurrentPageIdx(0);
+    } else {
+      const firstImg = verticalContainerRef.current?.querySelector('[data-page-idx="0"]');
+      if (firstImg) {
+        firstImg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
+
+  const scrollToBottom = () => {
+    if (readMode === 'horizontal') {
+      setCurrentPageIdx(Math.max(0, totalPages - 1));
+    } else {
+      const lastIdx = Math.max(0, totalPages - 1);
+      const lastImg = verticalContainerRef.current?.querySelector(`[data-page-idx="${lastIdx}"]`);
+      if (lastImg) {
+        lastImg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+      }
+    }
+  };
+
   return (
     <div className={`min-h-dvh flex flex-col select-none transition-colors duration-300 ${THEME_BG[theme]}`}>
       {/* Thanh điều hướng trên cùng */}
@@ -519,6 +548,26 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           </div>
         )}
       </main>
+
+      {/* Nút mũi tên cuộn nhanh lên/xuống đầu chap và cuối chap (dừng ở ảnh cuối) */}
+      {hudVisible && (
+        <div className="fixed right-4 bottom-20 z-40 flex flex-col gap-2 transition-transform duration-300">
+          <button
+            onClick={scrollToTop}
+            title="Lên đầu chương"
+            className="w-11 h-11 rounded-2xl bg-[#171822]/95 backdrop-blur-xl border border-white/15 text-white shadow-xl hover:bg-white/15 flex items-center justify-center transition cursor-pointer"
+          >
+            <ArrowUp className="w-5 h-5" />
+          </button>
+          <button
+            onClick={scrollToBottom}
+            title="Đến ảnh cuối chương"
+            className="w-11 h-11 rounded-2xl bg-[#171822]/95 backdrop-blur-xl border border-white/15 text-white shadow-xl hover:bg-white/15 flex items-center justify-center transition cursor-pointer"
+          >
+            <ArrowDown className="w-5 h-5" />
+          </button>
+        </div>
+      )}
 
       {/* Floating Bottom Navigation Pill (y hệt ảnh mẫu) */}
       {hudVisible && (
