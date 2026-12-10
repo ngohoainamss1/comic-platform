@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thiền Viện Trúc Lâm - 3D Zen Temple Online</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Character Creator Modal -->
+  <div id="character-modal" class="modal-overlay">
+    <div class="modal-card">
+      <h2>🪷 Tạo Nhân Vật & Nhập Thiền Viện 🪷</h2>
+      <p>Chọn pháp danh và y phục Phật tử trước khi bước vào điện</p>
+      
+      <div class="form-group">
+        <label>Pháp Danh / Tên Của Bạn:</label>
+        <input type="text" id="player-name-input" value="Phật Tử An Lạc" maxlength="20" />
+      </div>
+
+      <div class="form-group">
+        <label>Chọn Y Phục (Áo Tràng):</label>
+        <div class="color-picker-group">
+          <button class="color-btn selected" data-color="0x8b5a2b" style="background: #8b5a2b;" title="Nâu Sồng"></button>
+          <button class="color-btn" data-color="0x475569" style="background: #475569;" title="Lam Tràng"></button>
+          <button class="color-btn" data-color="0xd97706" style="background: #d97706;" title="Vàng Hoà Thượng"></button>
+          <button class="color-btn" data-color="0x047857" style="background: #047857;" title="Xanh Thanh Tịnh"></button>
+        </div>
+      </div>
+
+      <button id="btn-enter-temple" class="zen-btn primary large">Vào Thiền Viện 🪷</button>
+    </div>
+  </div>
+
+  <div id="canvas-container"></div>
+  
+  <!-- HUD / UI Overlay -->
+  <div id="hud" style="display: none;">
+    <!-- Top Bar -->
+    <div class="hud-top-bar">
+      <div class="temple-header">
+        <h1 id="temple-title">🪷 THIỀN VIỆN TRÚC LÂM 3D</h1>
+        <p class="subtitle">WASD: Di chuyển | [E]: Tương tác / Ngồi thiền</p>
+      </div>
+
+      <div class="stats-panel">
+        <div class="stat-item">
+          <span class="stat-label">Phật Tử</span>
+          <span id="player-display-name" class="stat-value" style="font-size: 0.95rem; color: #fbbf24;">An Lạc</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Phước Đức</span>
+          <span id="merit-count" class="stat-value">0</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Nén Hương</span>
+          <span id="incense-count" class="stat-value">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interaction Prompt -->
+    <div id="interaction-prompt">Nhấn [E] để Tương Tác</div>
+
+    <!-- Bottom Bar -->
+    <div class="hud-bottom-bar">
+      <!-- Wishes Feed (Left) -->
+      <div class="wishes-feed">
+        <h4>✨ Nguyện Cầu Gần Đây</h4>
+        <ul id="wish-list">
+          <li><span>An Khang Thịnh Vượng - Bình An</span></li>
+          <li><span>Cầu cho gia đình sức khỏe dồi dào</span></li>
+        </ul>
+      </div>
+
+      <!-- Actions Center -->
+      <div class="actions-panel">
+        <button id="btn-incense" class="zen-btn">🔥 Thắp Hương</button>
+        <button id="btn-pray" class="zen-btn">🙏 Lạy Phật</button>
+        <button id="btn-bell" class="zen-btn">🔔 Thỉnh Chuông</button>
+        <button id="btn-open-oracle" class="zen-btn" style="background: linear-gradient(135deg, #7c3aed, #a855f7);">🔮 Xin Xăm AI</button>
+        <button id="btn-audio" class="zen-btn audio-on">🔊 Âm Thanh</button>
+      </div>
+
+      <!-- Wish Input (Right) -->
+      <div class="wish-container">
+        <h3>📜 Viết Lời Nguyện</h3>
+        <div class="wish-row">
+          <input type="text" id="wish-input" placeholder="Nhập lời nguyện ước..." maxlength="80" />
+          <button id="btn-submit-wish" class="zen-btn primary">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

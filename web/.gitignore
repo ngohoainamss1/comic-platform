@@ -1,0 +1,10 @@
+# Wrangler config thật (chứa database_id, đừng commit)
+backend/wrangler.toml
+.wrangler/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

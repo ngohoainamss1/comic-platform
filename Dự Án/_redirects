@@ -1,0 +1,2 @@
+﻿# SPA fallback — Pages phục vụ index.html cho mọi route không tìm thấy file tĩnh
+/*  /index.html  200

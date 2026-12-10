@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>CR7 vs LM10 - Admin Control Panel & Simulator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #121212;
+            color: #fff;
+            padding: 30px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #ffd700;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        h2 {
+            margin-top: 0;
+            color: #00ffcc;
+            font-size: 20px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+        label {
+            min-width: 150px;
+            font-weight: bold;
+        }
+        input[type="text"], input[type="number"] {
+            flex: 1;
+            padding: 10px 14px;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 6px;
+            font-size: 16px;
+        }
+        button {
+            padding: 12px 24px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button.btn-danger {
+            background: #dc3545;
+        }
+        button.btn-danger:hover {
+            background: #a71d2a;
+        }
+        button.btn-success {
+            background: #28a745;
+        }
+        button.btn-success:hover {
+            background: #1e7e34;
+        }
+        .grid-buttons {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .status-connected {
+            background: rgba(40, 167, 69, 0.2);
+            color: #28a745;
+            border: 1px solid #28a745;
+        }
+        .status-disconnected {
+            background: rgba(220, 53, 69, 0.2);
+            color: #dc3545;
+            border: 1px solid #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <h1>CR7 vs LM10 - Admin Control & Simulator</h1>
+
+    <!-- TikTok Connection Card -->
+    <div class="card">
+        <h2>TikTok Live Connection</h2>
+        <div class="form-group">
+            <span id="connectionStatus" class="status-badge status-disconnected">Disconnected</span>
+        </div>
+        <div class="form-group">
+            <input type="text" id="usernameInput" placeholder="Nhập TikTok Username (ví dụ: ronaldo)">
+            <button id="connectBtn" class="btn-success" onclick="connectTikTok()">Connect Live</button>
+            <button id="disconnectBtn" class="btn-danger" onclick="disconnectTikTok()">Disconnect</button>
+        </div>
+    </div>
+
+    <!-- UI & Gift Configuration Card -->
+    <div class="card">
+        <h2>Cấu Hình Giao Diện & Điểm Quà Tặng</h2>
+        <div class="form-group">
+            <label>Vị trí Legend Top:</label>
+            <input type="text" id="legendTopInput" placeholder="ví dụ: 780px">
+        </div>
+        <div class="form-group">
+            <label>Điểm Rose (CR7):</label>
+            <input type="number" id="rosePoints">
+        </div>
+        <div class="form-group">
+            <label>Điểm TikTok Gift (LM10):</label>
+            <input type="number" id="tiktokPoints">
+        </div>
+        <div class="form-group">
+            <label>Điểm Finger Heart (CR7):</label>
+            <input type="number" id="fingerHeartPoints">
+        </div>
+        <div class="form-group">
+            <label>Điểm Crown (LM10):</label>
+            <input type="number" id="crownPoints">
+        </div>
+        <div class="form-group">
+            <label>Điểm Donut (Catch-up):</label>
+            <input type="number" id="donutPoints">
+        </div>
+        <button onclick="saveConfig()" class="btn-success" style="width: 100%;">Lưu Cấu Hình</button>
+    </div>
+
+    <!-- Simulator Card -->
+    <div class="card">
+        <h2>Interactive Simulator (Test Without Live)</h2>
+        <div class="grid-buttons">
+            <button onclick="simulateAction('CR7', 1, 'CristianoFan')">+1 Comment CR7</button>
+            <button onclick="simulateAction('LM10', 1, 'MessiFan')" style="background:#003893">+1 Comment LM10</button>
+            
+            <button onclick="simulateAction('CR7', 10, 'FollowerGuy')">+10 Follow CR7</button>
+            <button onclick="simulateAction('LM10', 2, 'LikerGuy')" style="background:#003893">+2 Like LM10</button>
+
+            <button onclick="simulateAction('CR7', 10, 'RoseGiver')">+10 Rose CR7</button>
+            <button onclick="simulateAction('LM10', 10, 'TikTokGiver')" style="background:#003893">+10 TikTok Gift LM10</button>
+
+            <button onclick="simulateAction('CR7', 150, 'DonutKingCR7')">+150 Donut CR7</button>
+            <button onclick="simulateAction('LM10', 150, 'DonutKingLM10')" style="background:#003893">+150 Donut LM10</button>
+        </div>
+        <div style="margin-top: 15px;">
+            <button onclick="stressTest()" class="btn-danger" style="width: 100%;">Stress Test: Cơn mưa quà tặng 2 bên</button>
+        </div>
+    </div>
+
+    <!-- Game Control Card -->
+    <div class="card">
+        <h2>Game & Display Links</h2>
+        <div style="display: flex; gap: 15px; margin-bottom: 15px;">
+            <button onclick="resetGame()" class="btn-danger" style="flex: 1;">Reset Round Scores</button>
+        </div>
+        <div style="display: flex; gap: 15px;">
+            <button onclick="openOverlay()" style="flex: 1; background: #6c757d;">1. OBS Overlay (/overlay.html)</button>
+            <button onclick="openPlayer()" style="flex: 1; background: #28a745;">2. Giao Diện Người Xem (/play.html)</button>
+        </div>
+    </div>
+
+    <script>
+        let currentConfig = {};
+
+        async function fetchState() {
+            try {
+                const res = await fetch('/api/state');
+                const data = await res.json();
+                const statusEl = document.getElementById('connectionStatus');
+                const inputEl = document.getElementById('usernameInput');
+
+                if (data.connected) {
+                    statusEl.textContent = `Connected to @${data.connectedUser}`;
+                    statusEl.className = 'status-badge status-connected';
+                    if (!inputEl.value && data.connectedUser) {
+                        inputEl.value = data.connectedUser;
+                    }
+                } else {
+                    statusEl.textContent = 'Disconnected';
+                    statusEl.className = 'status-badge status-disconnected';
+                }
+            } catch (e) {}
+        }
+
+        async function fetchConfig() {
+            try {
+                const res = await fetch('/api/config');
+                currentConfig = await res.json();
+                document.getElementById('legendTopInput').value = currentConfig.legendTop || '780px';
+                if (currentConfig.giftMapping) {
+                    if (currentConfig.giftMapping['Rose']) document.getElementById('rosePoints').value = currentConfig.giftMapping['Rose'].points;
+                    if (currentConfig.giftMapping['TikTok']) document.getElementById('tiktokPoints').value = currentConfig.giftMapping['TikTok'].points;
+                    if (currentConfig.giftMapping['Finger Heart']) document.getElementById('fingerHeartPoints').value = currentConfig.giftMapping['Finger Heart'].points;
+                    if (currentConfig.giftMapping['Little Crown']) document.getElementById('crownPoints').value = currentConfig.giftMapping['Little Crown'].points;
+                    if (currentConfig.giftMapping['Donut']) document.getElementById('donutPoints').value = currentConfig.giftMapping['Donut'].points;
+                }
+            } catch (e) {}
+        }
+
+        async function saveConfig() {
+            currentConfig.legendTop = document.getElementById('legendTopInput').value;
+            if (!currentConfig.giftMapping) currentConfig.giftMapping = {};
+            if (document.getElementById('rosePoints').value) currentConfig.giftMapping['Rose'].points = parseInt(document.getElementById('rosePoints').value);
+            if (document.getElementById('tiktokPoints').value) currentConfig.giftMapping['TikTok'].points = parseInt(document.getElementById('tiktokPoints').value);
+            if (document.getElementById('fingerHeartPoints').value) currentConfig.giftMapping['Finger Heart'].points = parseInt(document.getElementById('fingerHeartPoints').value);
+            if (document.getElementById('crownPoints').value) currentConfig.giftMapping['Little Crown'].points = parseInt(document.getElementById('crownPoints').value);
+            if (document.getElementById('donutPoints').value) currentConfig.giftMapping['Donut'].points = parseInt(document.getElementById('donutPoints').value);
+
+            const res = await fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(currentConfig)
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert('Đã lưu cấu hình thành công!');
+            } else {
+                alert('Lỗi khi lưu cấu hình.');
+            }
+        }
+
+        async function connectTikTok() {
+            const username = document.getElementById('usernameInput').value.trim();
+            if (!username) {
+                alert('Vui lòng nhập TikTok username!');
+                return;
+            }
+            const res = await fetch('/api/connect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username })
+            });
+            const data = await res.json();
+            alert(data.message || 'Connecting...');
+            fetchState();
+        }
+
+        async function disconnectTikTok() {
+            const res = await fetch('/api/disconnect', { method: 'POST' });
+            const data = await res.json();
+            alert(data.message);
+            fetchState();
+        }
+
+        async function simulateAction(team, points, user) {
+            await fetch('/api/simulate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ team, points, user })
+            });
+        }
+
+        async function stressTest() {
+            for (let i = 0; i < 25; i++) {
+                simulateAction('CR7', 10, 'FanCR7_' + i);
+                simulateAction('LM10', 10, 'FanLM10_' + i);
+                await new Promise(r => setTimeout(r, 80));
+            }
+        }
+
+        async function resetGame() {
+            if (confirm('Bạn có chắc muốn reset điểm ván đấu hiện tại?')) {
+                await fetch('/api/reset', { method: 'POST' });
+                alert('Đã reset điểm ván đấu!');
+            }
+        }
+
+        function openOverlay() {
+            window.open('/overlay.html', '_blank');
+        }
+
+        function openPlayer() {
+            window.open('/play.html', '_blank');
+        }
+
+        setInterval(fetchState, 3000);
+        fetchState();
+        fetchConfig();
+    </script>
+</body>
+</html>

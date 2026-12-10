@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>CR7 vs LM10 - 3D Isometric Tower Stack Battle</title>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #050505;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            transform-origin: top center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Center Glowing Energy / Lightning Beam -->
+        <div id="centerBeam"></div>
+
+        <!-- Canvas Layer for Isometric Towers & Particles -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Left Side (CR7) -->
+        <div class="side left">
+            <div class="character-layer left-char"></div>
+            
+            <!-- Side Action Legends -->
+            <div class="side-legends left-legends">
+                <div class="legend-item">
+                    <img src="assets/icon_follow.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">FOLLOW</span>
+                        <span class="legend-points">+10</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_rose.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">ROSE</span>
+                        <span class="legend-points">+10</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_heart.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">FINGER HEART</span>
+                        <span class="legend-points">+50</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_donut.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">DONUT</span>
+                        <span class="legend-points">+150</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Floating User Badge Container -->
+            <div id="cr7Badges" class="badge-container"></div>
+        </div>
+
+        <!-- Right Side (LM10) -->
+        <div class="side right">
+            <div class="character-layer right-char"></div>
+            
+            <!-- Side Action Legends -->
+            <div class="side-legends right-legends">
+                <div class="legend-item">
+                    <img src="assets/icon_like.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">LIKE</span>
+                        <span class="legend-points">+2</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_tiktok.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">TIKTOK</span>
+                        <span class="legend-points">+10</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_crown.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">CROWN</span>
+                        <span class="legend-points">+30</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <img src="assets/icon_donut.svg" class="legend-icon">
+                    <div class="legend-text">
+                        <span class="legend-action">DONUT</span>
+                        <span class="legend-points">+150</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Floating User Badge Container -->
+            <div id="lm10Badges" class="badge-container" style="left: auto; right: 40px; align-items: flex-end;"></div>
+        </div>
+
+        <!-- Header Scoreboard (Y: 240 -> 480) -->
+        <div class="header-score">
+            <div class="team-score-box">
+                <span class="team-title left-title">CR7</span>
+                <span id="cr7Score" class="score-value">0</span>
+                <span id="cr7Wins" class="wins-label">WINS 0</span>
+            </div>
+            <div class="center-badge">500 TILES = 1 WIN</div>
+            <div class="team-score-box">
+                <span class="team-title right-title">LM10</span>
+                <span id="lm10Score" class="score-value">0</span>
+                <span id="lm10Wins" class="wins-label">WINS 0</span>
+            </div>
+        </div>
+
+        <!-- Live Chat Feed Box (Bottom Left Safe Zone) -->
+        <div id="chatFeed" class="live-chat-feed"></div>
+
+        <!-- Win Banner Overlay -->
+        <div id="winBanner">
+            <div id="winTitle" class="win-title">CR7 WINS ROUND!</div>
+            <div id="winSubtitle" class="win-subtitle">CR7 Wins: 0 | LM10 Wins: 0</div>
+        </div>
+
+        <!-- Quick Admin Link Button -->
+        <button class="admin-toggle-btn" onclick="window.open('/admin.html', '_blank')">Admin Panel (D)</button>
+    </div>
+
+    <script>
+        function autoScale() {
+            const container = document.querySelector('.container');
+            const scale = window.innerHeight / 1920;
+            container.style.transform = `scale(${scale})`;
+        }
+        window.addEventListener('resize', autoScale);
+        window.addEventListener('DOMContentLoaded', autoScale);
+    </script>
+    <script src="js/audio.js"></script>
+    <script src="js/towerRenderer.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

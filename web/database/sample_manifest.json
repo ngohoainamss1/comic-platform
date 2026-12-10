@@ -1,0 +1,30 @@
+{
+  "source_id": "authorized-partner-feed-v1",
+  "license_verified": true,
+  "series": [
+    {
+      "source_series_id": "ext-101",
+      "title": "Hành tinh cô độc",
+      "author": "Gia Huy",
+      "genre": "fantasy",
+      "genres": ["Fantasy", "Khoa học viễn tưởng"],
+      "status": "Đang ra",
+      "summary": "Cuộc phiêu lưu tìm kiếm sự sống trên hành tinh xa xôi.",
+      "cover_color": "linear-gradient(145deg,#324158,#6f4370)",
+      "chapters": [
+        {
+          "source_chapter_id": "ch-1",
+          "chapter_number": 1,
+          "title": "Khởi hành",
+          "pages": 8
+        },
+        {
+          "source_chapter_id": "ch-2",
+          "chapter_number": 2,
+          "title": "Bão bụi",
+          "pages": 8
+        }
+      ]
+    }
+  ]
+}

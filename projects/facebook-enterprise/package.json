@@ -1,0 +1,17 @@
+{
+  "name": "facebook-enterprise-clone",
+  "version": "2.0.0",
+  "description": "Enterprise-grade multi-service Facebook clone with modular architecture",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "sqlite3": "^5.1.7",
+    "socket.io": "^4.7.2",
+    "cors": "^2.8.5",
+    "jsonwebtoken": "^9.0.2",
+    "bcrypt": "^5.1.1"
+  }
+}

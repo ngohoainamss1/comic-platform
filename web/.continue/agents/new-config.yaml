@@ -1,0 +1,140 @@
+
+name: All GPT Models Config
+version: 1.0.0
+schema: v1
+
+models:
+  # --- GPT-6 Models ---
+  - name: "GPT 6 Luna"
+    provider: openai
+    model: gpt-6-luna
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 6.1 Terra"
+    provider: openai
+    model: gpt-6.1-terra
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  # --- GPT-5.6 Terra Models ---
+  - name: "GPT 5.6 Terra"
+    provider: openai
+    model: gpt-5.6-terra
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 5.6 Terra Low"
+    provider: openai
+    model: gpt-5.6-terra-low
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 5.6 Terra Medium"
+    provider: openai
+    model: gpt-5.6-terra-medium
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 5.6 Terra High"
+    provider: openai
+    model: gpt-5.6-terra-high
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 5.6 Terra XHigh"
+    provider: openai
+    model: gpt-5.6-terra-xhigh
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  - name: "GPT 5.6 Terra Max"
+    provider: openai
+    model: gpt-5.6-terra-max
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  # --- GPT-5.6 Luna ---
+  - name: "GPT 5.6 Luna"
+    provider: openai
+    model: gpt-5.6-luna
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  # --- Codex ---
+  - name: "Codex Auto Review"
+    provider: openai
+    model: codex-auto-review
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+      - edit
+
+  # --- GPT Image Models ---
+  - name: "GPT Image 1.5"
+    provider: openai
+    model: gpt-image-1.5
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+
+  - name: "GPT Image 2"
+    provider: openai
+    model: gpt-image-2
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+
+  - name: "GPT Image 2.5"
+    provider: openai
+    model: gpt-image-2.5
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+
+  - name: "GPT Image 2.5 Flare"
+    provider: openai
+    model: gpt-image-2.5-flare
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat
+
+  - name: "GPT Image 2.5 Sunburst"
+    provider: openai
+    model: gpt-image-2.5-sunburst
+    apiBase: "http://127.0.0.1:8317/v1"
+    apiKey: "123456"
+    roles:
+      - chat

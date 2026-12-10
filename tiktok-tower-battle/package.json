@@ -1,0 +1,14 @@
+{
+  "name": "tiktok-tower-battle",
+  "version": "1.0.0",
+  "description": "CR7 vs LM10 - 3D Isometric Tower Stack Battle for TikTok Live",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "tiktok-live-connector": "*",
+    "ws": "^8.16.0"
+  }
+}

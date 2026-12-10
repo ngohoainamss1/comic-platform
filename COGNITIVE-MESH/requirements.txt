@@ -1,0 +1,33 @@
+# ============================================================================
+# COGNITIVE-MESH Ultimate Multi-Agent AI System
+# Python Dependencies
+# ============================================================================
+
+# --- Core HTTP & API ---
+aiohttp>=3.9.0                  # Async HTTP client/server
+httpx>=0.27.0                   # Modern async HTTP client (main.py, tests)
+openai>=1.12.0                  # OpenAI-compatible API client
+
+# --- Data Validation & Settings ---
+pydantic>=2.5.0                 # Data validation with type hints
+pyyaml>=6.0                     # YAML config parsing
+python-dotenv>=1.0              # Environment variable management
+
+# --- Multi-Agent Orchestration ---
+langgraph>=0.2.0                # Graph-based agent orchestration
+langchain-core>=0.3.0           # LangChain core abstractions
+langchain-openai>=0.2.0         # LangChain OpenAI integration
+
+# --- Persistence & Storage ---
+aiosqlite>=0.20.0               # Async SQLite for state persistence
+
+# --- Resilience & Reliability ---
+tenacity>=8.2.0                 # Retry logic with exponential backoff
+
+# --- Logging & Observability ---
+structlog>=24.1.0               # Structured logging
+rich>=13.7.0                    # Rich terminal output & formatting
+
+# --- Testing ---
+pytest>=8.0.0                   # Test framework
+pytest-asyncio>=0.23.0          # Async test support

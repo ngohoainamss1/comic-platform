@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thể Loại &amp; Danh Sách — HentaiVietSub</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a href="index.html" class="brand">
+      <svg width="28" height="28" fill="var(--accent)" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Hentai<span>VietSub</span>
+    </a>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">Trang Chủ</a>
+      <a href="genres.html" class="nav-link is-active">Thể Loại</a>
+      <a href="bookmarks.html" class="nav-link">Tủ Truyện</a>
+      <a href="history.html" class="nav-link">Lịch Sử</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-btn" id="searchBtn" title="Tìm kiếm">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="section-header">
+      <h2 class="section-title" id="pageTitle">Tất Cả Truyện Tranh</h2>
+    </div>
+
+    <div class="tags-row" style="margin-bottom: 24px;" id="genreFilters">
+      <a href="genres.html" class="tag" style="background: var(--accent); color: white;">Tất cả</a>
+      <a href="genres.html?genre=Action" class="tag">Action</a>
+      <a href="genres.html?genre=Romance" class="tag">Romance</a>
+      <a href="genres.html?genre=Manhwa" class="tag">Manhwa</a>
+      <a href="genres.html?genre=Fantasy" class="tag">Fantasy</a>
+      <a href="genres.html?genre=Drama" class="tag">Drama</a>
+    </div>
+
+    <div class="manga-grid" id="catalogGrid">
+      <!-- Injected by JS -->
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 HentaiVietSub. Nền tảng đọc truyện tranh giả lập trực tuyến.</p>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const selectedGenre = params.get('genre');
+
+      if (selectedGenre) {
+        document.getElementById('pageTitle').textContent = `Thể loại: ${selectedGenre}`;
+      }
+
+      const filtered = selectedGenre 
+        ? mockMangaList.filter(m => m.genres.some(g => g.toLowerCase() === selectedGenre.toLowerCase()))
+        : mockMangaList;
+
+      const grid = document.getElementById('catalogGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--text-muted);">Không tìm thấy truyện thuộc thể loại này.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(m => `
+        <div class="manga-card" onclick="window.location.href='manga.html?id=${m.id}'" style="cursor: pointer;">
+          <div class="manga-thumb-wrap">
+            <span class="manga-badge">${m.status}</span>
+            <img src="${m.thumb}" alt="${m.title}" class="manga-thumb">
+          </div>
+          <div class="manga-info">
+            <h3 class="manga-name">${m.title}</h3>
+            <div class="manga-meta">
+              <span class="chapter-tag">${m.chapters[0].title.split(':')[0]}</span>
+              <span>👁 ${m.views}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    });
+  </script>
+</body>
+</html>

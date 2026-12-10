@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Nebula Comics — Giới thiệu dự án." />
+    <title>Nebula Comics — Giới thiệu</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="extras.css" />
+  </head>
+  <body>
+    <div class="stars" aria-hidden="true"></div>
+    <header class="site-header">
+      <a href="index.html" class="brand" aria-label="Nebula Comics trang chủ">✦ Nebula</a>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <a class="nav-link" href="index.html">Trang chủ</a>
+        <a class="nav-link" href="catalog.html">Thể loại</a>
+        <a class="nav-link" href="leaderboard.html">BXH</a>
+        <a class="nav-link" href="history.html">Lịch sử</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button" id="searchToggle" aria-label="Mở tìm kiếm">⌕</button>
+        <button class="icon-button menu-trigger" id="menuToggle" aria-label="Mở menu" aria-expanded="false">☰</button>
+      </div>
+    </header>
+
+    <aside class="side-panel" id="sidePanel" aria-label="Menu nhanh" aria-hidden="true">
+      <div class="panel-head"><strong>Khám phá</strong><button class="icon-button" id="menuClose" aria-label="Đóng menu">×</button></div>
+      <a href="catalog.html">⌕ Tìm kiếm nâng cao</a>
+      <a href="history.html">◴ Lịch sử đọc</a>
+      <a href="#random" data-action="random">⤨ Đọc ngẫu nhiên</a>
+      <button class="panel-button" id="tagFilter">⊘ Ẩn thể loại không thích</button>
+      <a href="bookmarks.html">♡ Tủ truyện của tôi</a>
+      <a href="#puzzle" data-action="puzzle">🧩 Trò chơi xếp hình</a>
+      <a href="#store" data-action="store">🛍 Cửa hàng vật phẩm</a>
+      <a href="/auth/google" id="googleLogin">G Đăng nhập với Google</a>
+      <p class="panel-account" id="accountStatus" hidden></p>
+      <button class="panel-button" id="logoutButton" hidden>Đăng xuất</button>
+      <hr />
+      <a href="about.html">ⓘ Giới thiệu</a>
+      <a href="policy.html">▣ Chính sách &amp; bản quyền</a>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main id="app">
+      <section class="view is-visible prose" style="display:block;">
+        <p class="eyebrow">NEBULA COMICS</p>
+        <h1>Giới thiệu</h1>
+        <p>Nebula Comics là nền tảng đọc truyện tranh hiện đại, tối ưu hóa tốc độ tải trang, trải nghiệm mobile-first mượt mà và nền tảng backend Cloudflare Workers mạnh mẽ.</p>
+      </section>
+    </main>
+
+    <footer><a class="brand" href="index.html">✦ Nebula</a><span>Demo MVP · Dữ liệu minh họa · 2026</span><a href="policy.html">Chính sách</a></footer>
+    <button class="to-top" id="toTop" aria-label="Lên đầu trang" hidden>↑</button>
+
+    <dialog id="storyDialog" class="story-dialog"><button class="dialog-close" data-close-dialog aria-label="Đóng">×</button><div id="storyDetail"></div></dialog>
+    <dialog id="genreFilterDialog" class="filter-dialog" aria-labelledby="genreFilterTitle">
+      <form method="dialog">
+        <h2 id="genreFilterTitle">Ẩn thể loại không thích</h2>
+        <p>Các truyện có thể loại được chọn sẽ không xuất hiện trong thư viện.</p>
+        <div class="genre-checks">
+          <label><input type="checkbox" name="excludedGenre" value="Fantasy" /> Fantasy</label>
+          <label><input type="checkbox" name="excludedGenre" value="Đời thường" /> Đời thường</label>
+          <label><input type="checkbox" name="excludedGenre" value="Bí ẩn" /> Bí ẩn</label>
+          <label><input type="checkbox" name="excludedGenre" value="Phiêu lưu" /> Phiêu lưu</label>
+          <label><input type="checkbox" name="excludedGenre" value="Tâm lý" /> Tâm lý</label>
+          <label><input type="checkbox" name="excludedGenre" value="Hành động" /> Hành động</label>
+          <label><input type="checkbox" name="excludedGenre" value="Lãng mạn" /> Lãng mạn</label>
+        </div>
+        <div class="dialog-actions"><button class="button button--ghost" value="cancel">Hủy</button><button class="button" type="button" id="saveGenreFilter">Lưu lựa chọn</button></div>
+      </form>
+    </dialog>
+    <dialog id="readerDialog" class="reader-dialog"><div class="reader-top"><button class="icon-button" data-close-reader aria-label="Đóng trình đọc">×</button><span id="readerTitle"></span><button class="icon-button" id="readerBookmark" aria-label="Lưu truyện">♡</button></div><div class="reader-pages" id="readerPages"></div><div class="reader-nav"><button class="button button--ghost" id="previousChapter">← Chương trước</button><select id="chapterSelect" aria-label="Chọn chương"></select><button class="button" id="nextChapter">Chương sau →</button></div></dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>

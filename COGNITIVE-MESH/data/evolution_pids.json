@@ -1,0 +1,26 @@
+{
+  "roundtable": {
+    "pid": 7100,
+    "name": "Swarm Evolution Roundtable (Additive)",
+    "started_at": "2026-11-08 02:11:12",
+    "log": "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\logs\\evolution_roundtable.log"
+  },
+  "mcts": {
+    "pid": 19200,
+    "name": "MCTS Inference-Time Engine",
+    "started_at": "2026-11-08 02:11:12",
+    "log": "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\logs\\evolution_mcts.log"
+  },
+  "updater": {
+    "pid": 17212,
+    "name": "Real-Time Meta-Updater",
+    "started_at": "2026-11-08 02:11:12",
+    "log": "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\logs\\evolution_updater.log"
+  },
+  "reasoning": {
+    "pid": 7836,
+    "name": "Sustained Deep Reasoning Daemon",
+    "started_at": "2026-11-08 02:11:12",
+    "log": "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\logs\\evolution_reasoning.log"
+  }
+}

@@ -1,0 +1,359 @@
+# ============================================================================
+# COGNITIVE-MESH :: Security Configuration
+# ============================================================================
+# Defines security boundaries, permission policies, and sandboxing rules
+# for all agent operations.  These settings are enforced by the Executor
+# agent and the orchestration layer.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Workspace Restrictions
+# ---------------------------------------------------------------------------
+# Agents may only read/write within these boundaries.
+# ---------------------------------------------------------------------------
+workspace:
+  # Primary workspace root – agents can create files here
+  root: "C:\\Users\\Loki\\Desktop\\sub-agent"
+
+  # Allowed directories (relative to root, resolved at runtime)
+  allowed_paths:
+    - "COGNITIVE-MESH"                 # Project directory
+    - "COGNITIVE-MESH\\**"             # All subdirectories
+
+  # Explicitly denied paths (overrides allowed_paths)
+  denied_paths:
+    - "..\\**"                         # No escaping workspace root
+    - "C:\\Windows\\**"                # System directory
+    - "C:\\Program Files\\**"          # Installed programs
+    - "C:\\Program Files (x86)\\**"    # Installed programs (x86)
+    - "C:\\Users\\*\\AppData\\**"      # Application data
+    - "C:\\Users\\*\\.ssh\\**"         # SSH keys
+    - "C:\\Users\\*\\.gnupg\\**"       # GPG keys
+    - "C:\\Users\\*\\.aws\\**"         # AWS credentials
+    - "C:\\Users\\*\\.azure\\**"       # Azure credentials
+    - "C:\\Users\\*\\.kube\\**"        # Kubernetes configs
+
+  # Maximum file sizes agents can create
+  max_file_size_mb: 50
+
+  # Maximum total disk usage for the workspace
+  max_workspace_size_mb: 1024
+
+# ---------------------------------------------------------------------------
+# Tool Permissions
+# ---------------------------------------------------------------------------
+# Defines which tools are available and their permission levels.
+# Levels: unrestricted, monitored, approval_required, disabled
+# ---------------------------------------------------------------------------
+tools:
+
+  # --- File System Tools ---
+  file_read:
+    enabled: true
+    permission: "monitored"
+    description: "Read file contents within allowed workspace"
+    restrictions:
+      - "Must be within workspace.allowed_paths"
+      - "Binary files require explicit approval"
+    max_file_size_mb: 20
+
+  file_write:
+    enabled: true
+    permission: "monitored"
+    description: "Write or create files within allowed workspace"
+    restrictions:
+      - "Must be within workspace.allowed_paths"
+      - "Cannot overwrite security config files"
+      - "Cannot create executable files without approval"
+    protected_patterns:
+      - "*.yaml"                       # Prevent accidental config overwrites
+      - ".env*"                        # Environment files
+      - "*.key"                        # Key files
+      - "*.pem"                        # Certificate files
+
+  file_delete:
+    enabled: true
+    permission: "approval_required"
+    description: "Delete files – requires human approval"
+    restrictions:
+      - "Must be within workspace.allowed_paths"
+      - "Cannot delete directories recursively without explicit approval"
+
+  # --- Shell Execution ---
+  shell_execute:
+    enabled: true
+    permission: "monitored"
+    description: "Execute shell commands in sandboxed environment"
+    restrictions:
+      - "Commands run in the workspace root"
+      - "Network-modifying commands blocked"
+      - "System administration commands blocked"
+    blocked_commands:
+      # System modification
+      - "format"
+      - "fdisk"
+      - "diskpart"
+      - "bcdedit"
+      - "reg"
+      - "regedit"
+      - "sfc"
+      - "dism"
+      # Network manipulation
+      - "netsh"
+      - "route"
+      - "arp"
+      - "ipconfig /release"
+      - "ipconfig /renew"
+      # Process manipulation
+      - "taskkill /f /im"
+      - "shutdown"
+      - "restart"
+      # Dangerous PowerShell
+      - "Remove-Item -Recurse -Force C:\\"
+      - "Set-ExecutionPolicy"
+      - "Invoke-Expression"            # Blocked to prevent arbitrary code exec
+      # Package managers (require approval)
+      - "choco"
+      - "winget"
+      - "scoop"
+    allowed_commands:
+      # Python ecosystem
+      - "python"
+      - "pip"
+      - "pytest"
+      - "mypy"
+      - "ruff"
+      - "black"
+      # Node ecosystem
+      - "node"
+      - "npm"
+      - "npx"
+      # Git
+      - "git"
+      # Build tools
+      - "cargo"
+      - "go"
+      - "make"
+      # Utilities
+      - "echo"
+      - "cat"
+      - "type"
+      - "dir"
+      - "ls"
+      - "find"
+      - "grep"
+      - "curl"
+      - "wget"
+    max_execution_time: 300            # Seconds
+    max_output_size_kb: 512            # Truncate output beyond this
+
+  # --- Web / HTTP Tools ---
+  web_search:
+    enabled: true
+    permission: "unrestricted"
+    description: "Search the web for information"
+    restrictions:
+      - "No authenticated requests to internal services"
+    max_results: 20
+    safe_search: true
+
+  http_request:
+    enabled: true
+    permission: "monitored"
+    description: "Make HTTP requests to external APIs"
+    restrictions:
+      - "Only GET/POST/PUT/PATCH methods allowed"
+      - "DELETE requires approval"
+      - "No requests to private IP ranges (unless workspace-local)"
+    blocked_hosts:
+      - "169.254.169.254"              # AWS metadata endpoint
+      - "metadata.google.internal"     # GCP metadata
+      - "localhost:*"                   # Block non-API localhost access
+    allowed_hosts:
+      - "localhost:8317"               # EasyCLI Proxy API
+    max_request_size_kb: 1024
+    max_response_size_kb: 5120
+    timeout: 30
+
+  # --- Browser Automation ---
+  browser_action:
+    enabled: true
+    permission: "approval_required"
+    description: "Headless browser automation – requires approval"
+    restrictions:
+      - "No authentication or login flows"
+      - "No payment or financial transactions"
+      - "No form submissions with PII"
+      - "Screenshot capture is monitored"
+
+  # --- Code Analysis ---
+  code_search:
+    enabled: true
+    permission: "unrestricted"
+    description: "Search and analyse code within the workspace"
+    restrictions:
+      - "Read-only operation"
+      - "Limited to workspace.allowed_paths"
+
+  # --- Knowledge Base ---
+  document_search:
+    enabled: true
+    permission: "unrestricted"
+    description: "Search internal document store / RAG index"
+    restrictions: []
+
+  knowledge_base_query:
+    enabled: true
+    permission: "unrestricted"
+    description: "Query structured knowledge bases"
+    restrictions: []
+
+# ---------------------------------------------------------------------------
+# Approval System
+# ---------------------------------------------------------------------------
+# Operations marked "approval_required" are queued for human review.
+# ---------------------------------------------------------------------------
+approval:
+  # How to handle approval requests
+  mode: "interactive"                  # interactive | auto_approve | auto_deny
+  timeout: 300                         # Seconds to wait for human approval
+  default_on_timeout: "deny"           # approve | deny on timeout
+
+  # Operations that always require approval regardless of tool permission
+  always_require_approval:
+    - "file_delete"
+    - "recursive_directory_operations"
+    - "network_configuration_changes"
+    - "package_installation"
+    - "external_api_write_operations"
+    - "browser_authentication_flows"
+
+  # Operations auto-approved in development mode (NOT in production)
+  dev_auto_approve:
+    - "pip_install"
+    - "npm_install"
+    - "file_overwrite_in_workspace"
+
+# ---------------------------------------------------------------------------
+# Sandbox Configuration
+# ---------------------------------------------------------------------------
+sandbox:
+  # Enable sandboxed execution for shell commands
+  enabled: true
+
+  # Sandbox type
+  type: "process"                      # process | container | vm
+
+  # Resource limits per sandbox session
+  resource_limits:
+    max_memory_mb: 2048                # Maximum memory per process
+    max_cpu_percent: 80                # CPU usage cap
+    max_processes: 10                  # Maximum child processes
+    max_open_files: 100                # File descriptor limit
+    max_execution_time: 300            # Hard timeout (seconds)
+
+  # Network access within sandbox
+  network:
+    enabled: true
+    allowed_outbound:
+      - "localhost:8317"               # EasyCLI Proxy API
+      - "*.googleapis.com:443"         # Google APIs (search)
+      - "api.github.com:443"           # GitHub API
+      - "pypi.org:443"                 # Python packages
+      - "registry.npmjs.org:443"       # NPM packages
+    blocked_outbound:
+      - "169.254.169.254:*"            # Cloud metadata services
+      - "10.0.0.0/8:*"                # Private networks
+      - "172.16.0.0/12:*"             # Private networks
+      - "192.168.0.0/16:*"            # Private networks (except localhost)
+
+  # Temporary directory for sandbox operations
+  temp_directory: "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\.sandbox"
+
+  # Clean up sandbox temp files after execution
+  auto_cleanup: true
+  cleanup_delay_seconds: 60
+
+# ---------------------------------------------------------------------------
+# Audit & Logging
+# ---------------------------------------------------------------------------
+audit:
+  # Log all tool invocations
+  log_all_actions: true
+
+  # Log level for security events
+  security_log_level: "WARNING"
+
+  # Store audit trail in SQLite
+  audit_db: "C:\\Users\\Loki\\Desktop\\sub-agent\\COGNITIVE-MESH\\.audit\\audit.db"
+
+  # Retention period for audit logs
+  retention_days: 90
+
+  # Sensitive data redaction in logs
+  redaction:
+    enabled: true
+    patterns:
+      - "(?i)(api[_-]?key|token|secret|password|credential)\\s*[=:]\\s*\\S+"
+      - "(?i)bearer\\s+\\S+"
+      - "\\b[A-Za-z0-9+/]{40,}={0,2}\\b"   # Base64 strings > 40 chars
+
+  # Alert on suspicious activity
+  alerts:
+    enabled: true
+    triggers:
+      - event: "repeated_permission_denial"
+        threshold: 5
+        window_seconds: 60
+        action: "log_and_pause"
+      - event: "path_traversal_attempt"
+        threshold: 1
+        window_seconds: 1
+        action: "log_and_block"
+      - event: "blocked_command_attempt"
+        threshold: 3
+        window_seconds: 120
+        action: "log_and_notify"
+
+# ---------------------------------------------------------------------------
+# Rate Limiting (Security Layer)
+# ---------------------------------------------------------------------------
+rate_limits:
+  # Per-agent rate limits
+  per_agent:
+    max_tool_calls_per_minute: 30
+    max_file_writes_per_minute: 20
+    max_shell_executions_per_minute: 10
+    max_http_requests_per_minute: 20
+
+  # Global rate limits
+  global:
+    max_tool_calls_per_minute: 100
+    max_file_writes_per_minute: 60
+    max_shell_executions_per_minute: 30
+    max_http_requests_per_minute: 60
+
+# ---------------------------------------------------------------------------
+# Secret Management
+# ---------------------------------------------------------------------------
+secrets:
+  # Never log or expose these environment variables
+  protected_env_vars:
+    - "EASYCLI_API_KEY"
+    - "API_KEY"
+    - "SECRET_KEY"
+    - "DATABASE_URL"
+    - "AWS_ACCESS_KEY_ID"
+    - "AWS_SECRET_ACCESS_KEY"
+    - "GITHUB_TOKEN"
+
+  # Prevent agents from reading these file patterns
+  protected_file_patterns:
+    - "*.key"
+    - "*.pem"
+    - "*.p12"
+    - "*.pfx"
+    - "id_rsa*"
+    - "id_ed25519*"
+    - ".env.production"
+    - "*.credentials"

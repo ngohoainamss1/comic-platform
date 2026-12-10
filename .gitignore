@@ -1,0 +1,29 @@
+# Database files
+*.db
+**/data/*.db
+**/databases/*.db
+
+# Dependencies & Build
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+.pnpm/
+
+# Scratch & Cache
+.agents/scratch/
+COGNITIVE-MESH/scratch/
+decompiled_osteboss/
+*.apk
+*.log
+.pytest_cache/
+__pycache__/
+**/__pycache__/
+
+# OS & Environment
+.env
+**/ .env
+.DS_Store
+Thumbs.db

@@ -1,0 +1,22 @@
+name = "nebula-comics-api"
+main = "worker.js"
+compatibility_date = "2026-11-03"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nebula-comics"
+database_id = "REPLACE_AFTER_CREATING_DATABASE"
+
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "nebula-comics-assets"
+# preview_bucket_name = "nebula-comics-assets-preview"
+# Khong bat public bucket; Worker se kiem tra quyen truoc khi cap asset.
+
+[vars]
+GOOGLE_CLIENT_ID     = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+GOOGLE_REDIRECT_URI  = "https://YOUR_DOMAIN/auth/google/callback"
+ALLOWED_ORIGIN       = "https://YOUR_DOMAIN"
+# Dat GOOGLE_CLIENT_SECRET bang `wrangler secret put GOOGLE_CLIENT_SECRET`
+# Dat SESSION_SECRET  bang `wrangler secret put SESSION_SECRET`
+# Khong ghi secret vao file nay.

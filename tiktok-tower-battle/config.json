@@ -1,0 +1,21 @@
+{
+  "targetScore": 500,
+  "defaultTeam": "CR7",
+  "legendTop": "780px",
+  "commentKeywords": {
+    "cr7": ["cr7", "ronaldo", "siu", "cristiano", "7"],
+    "lm10": ["lm10", "messi", "leo", "10", "goat"]
+  },
+  "actions": {
+    "follow": { "team": "CR7", "points": 10 },
+    "like": { "team": "LM10", "points": 2 }
+  },
+  "giftMapping": {
+    "Rose": { "team": "CR7", "points": 10 },
+    "TikTok": { "team": "LM10", "points": 10 },
+    "Finger Heart": { "team": "CR7", "points": 50 },
+    "Ice Cream": { "team": "LM10", "points": 30 },
+    "Little Crown": { "team": "LM10", "points": 30 },
+    "Donut": { "team": "catchup", "points": 150 }
+  }
+}

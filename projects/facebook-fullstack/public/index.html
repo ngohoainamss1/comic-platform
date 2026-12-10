@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facebook Fullstack - Cognitive Mesh Ultimate</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body { background-color: #f0f2f5; font-family: Helvetica, Arial, sans-serif; }
+    .fb-blue { color: #1877f2; }
+    .bg-fb-blue { background-color: #1877f2; }
+    .bg-fb-hover:hover { background-color: #e4e6eb; }
+    .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #bcc0c4; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-[#f0f2f5] text-[#050505]">
+
+  <!-- TOP NAV -->
+  <header class="fixed top-0 left-0 right-0 h-14 bg-white shadow flex items-center justify-between px-4 z-50">
+    <div class="flex items-center gap-2">
+      <div class="w-10 h-10 bg-fb-blue rounded-full flex items-center justify-center text-white text-2xl font-bold">
+        <i class="fa-brands fa-facebook-f"></i>
+      </div>
+      <span class="font-bold text-fb-blue text-lg hidden sm:block">facebook fullstack</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="w-10 h-10 bg-[#e4e6eb] rounded-full flex items-center justify-center"><i class="fa-brands fa-facebook-messenger"></i></div>
+      <div class="w-10 h-10 rounded-full overflow-hidden border border-gray-300">
+        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100" class="w-full h-full object-cover" />
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <div class="max-w-[680px] mx-auto pt-20 px-4 pb-12">
+    
+    <!-- CREATE POST BOX -->
+    <div class="bg-white rounded-xl shadow p-4 mb-4">
+      <div class="flex items-center gap-2 pb-3 border-b border-gray-200">
+        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100" class="w-10 h-10 rounded-full object-cover" />
+        <input type="text" id="post-content" placeholder="An Lạc ơi, bạn đang nghĩ gì thế?" class="bg-[#f0f2f5] hover:bg-[#e4e6eb] transition rounded-full px-4 py-2.5 w-full outline-none text-sm" />
+      </div>
+      <div class="flex justify-between pt-3 items-center">
+        <span class="text-xs text-gray-500 font-semibold"><i class="fa-solid fa-database text-green-600"></i> SQLite + Socket.io Realtime</span>
+        <button id="btn-publish" class="bg-fb-blue text-white px-6 py-1.5 rounded-lg font-bold text-sm hover:bg-blue-600 transition">Đăng bài</button>
+      </div>
+    </div>
+
+    <!-- FEED CONTAINER -->
+    <div id="posts-container" class="space-y-4">
+      <!-- Dynamic Posts loaded here -->
+    </div>
+
+  </div>
+
+  <script>
+    const socket = io();
+
+    async function fetchPosts() {
+      try {
+        const res = await fetch('/api/posts');
+        const posts = await res.json();
+        renderPosts(posts);
+      } catch (e) {
+        console.error('Failed to fetch posts:', e);
+      }
+    }
+
+    function renderPosts(posts) {
+      const container = document.getElementById('posts-container');
+      container.innerHTML = posts.map(p => `
+        <div class="bg-white rounded-xl shadow p-4">
+          <div class="flex items-center gap-3 mb-3">
+            <img src="${p.user_avatar}" class="w-10 h-10 rounded-full object-cover" />
+            <div>
+              <h4 class="font-bold text-sm">${p.user_name}</h4>
+              <span class="text-xs text-gray-500">${new Date(p.created_at).toLocaleString()} · <i class="fa-solid fa-globe"></i></span>
+            </div>
+          </div>
+          <p class="text-sm mb-3">${escapeHTML(p.content)}</p>
+          ${p.image ? `<div class="mb-3 rounded-lg overflow-hidden"><img src="${p.image}" class="w-full object-cover" /></div>` : ''}
+          <div class="flex justify-between border-t border-b border-gray-200 py-1 my-2 text-gray-500 text-xs">
+            <span>👍 <span id="likes-count-${p.id}">${p.likes}</span> Thích</span>
+            <span>0 bình luận</span>
+          </div>
+          <div class="flex justify-between">
+            <button onclick="likePost(${p.id})" class="flex items-center gap-2 justify-center flex-1 py-2 hover:bg-fb-hover rounded-lg text-gray-600 font-semibold text-sm transition"><i class="fa-regular fa-thumbs-up"></i> Thích</button>
+            <button class="flex items-center gap-2 justify-center flex-1 py-2 hover:bg-fb-hover rounded-lg text-gray-600 font-semibold text-sm transition"><i class="fa-regular fa-comment"></i> Bình luận</button>
+            <button class="flex items-center gap-2 justify-center flex-1 py-2 hover:bg-fb-hover rounded-lg text-gray-600 font-semibold text-sm transition"><i class="fa-solid fa-share"></i> Chia sẻ</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('btn-publish').addEventListener('click', async () => {
+      const content = document.getElementById('post-content').value.trim();
+      if (!content) return alert('Vui lòng nhập nội dung!');
+
+      try {
+        await fetch('/api/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: 1, content })
+        });
+        document.getElementById('post-content').value = '';
+      } catch (e) {
+        console.error('Failed to create post:', e);
+      }
+    });
+
+    async function likePost(id) {
+      try {
+        await fetch(`/api/posts/${id}/like`, { method: 'POST' });
+      } catch (e) {
+        console.error('Failed to like post:', e);
+      }
+    }
+
+    socket.on('new_post', (post) => {
+      fetchPosts();
+    });
+
+    socket.on('update_like', ({ postId }) => {
+      fetchPosts();
+    });
+
+    fetchPosts();
+
+    function escapeHTML(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+  </script>
+</body>
+</html>

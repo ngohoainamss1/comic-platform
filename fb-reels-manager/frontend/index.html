@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en" x-data="app" :class="{ 'dark': darkMode }">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ReelHub Pro - Facebook Page & Reels Manager</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { 50: '#eef2ff', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/css/custom.css">
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-screen flex transition-colors duration-200">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col justify-between hidden md:flex">
+        <div>
+            <!-- Logo Header -->
+            <div class="h-16 flex items-center px-6 border-b border-gray-200 dark:border-gray-700 gap-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white">
+                    <i data-lucide="video" class="w-6 h-6"></i>
+                </div>
+                <span class="font-bold text-lg tracking-wide bg-gradient-to-r from-indigo-500 to-purple-600 bg-clip-text text-transparent">ReelHub Pro</span>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="p-4 space-y-1.5">
+                <button @click="activeTab = 'dashboard'" :class="activeTab === 'dashboard' ? 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard
+                </button>
+                <button @click="activeTab = 'pages'" :class="activeTab === 'pages' ? 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all">
+                    <i data-lucide="users" class="w-5 h-5"></i> Saved Pages
+                </button>
+                <button @click="activeTab = 'reels'" :class="activeTab === 'reels' ? 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all">
+                    <i data-lucide="film" class="w-5 h-5"></i> Reels Explorer
+                </button>
+            </nav>
+        </div>
+
+        <!-- Sidebar Footer / Storage Progress -->
+        <div class="p-4 border-t border-gray-200 dark:border-gray-700">
+            <div class="bg-gray-50 dark:bg-gray-700/50 p-3 rounded-xl border border-gray-100 dark:border-gray-700">
+                <div class="flex justify-between text-xs font-medium mb-1">
+                    <span class="text-gray-500 dark:text-gray-400 flex items-center gap-1"><i data-lucide="hard-drive" class="w-3.5 h-3.5"></i> Local Storage</span>
+                    <span x-text="stats.storage_mb + ' MB'"></span>
+                </div>
+                <div class="w-full bg-gray-200 dark:bg-gray-600 rounded-full h-1.5 overflow-hidden">
+                    <div class="bg-indigo-600 h-full rounded-full transition-all duration-500" :style="`width: ${Math.min(stats.storage_mb / 10, 100)}%`"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Wrapper -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Top Navbar -->
+        <header class="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-6 z-10">
+            <div class="flex items-center gap-4 flex-1 max-w-lg">
+                <div class="relative w-full">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" x-model="searchQuery" @input.debounce.300ms="fetchReels()" placeholder="Search reels across all pages..." class="w-full pl-9 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <!-- Global Sync Button -->
+                <button @click="syncReels(null)" :disabled="loading" class="flex items-center gap-2 px-4 py-2 bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-xl text-sm font-medium hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-all">
+                    <i data-lucide="refresh-cw" class="w-4 h-4" :class="{'animate-spin': loading}"></i> Sync All
+                </button>
+
+                <!-- Add Page Trigger / Input -->
+                <div class="flex items-center gap-2">
+                    <input type="url" x-model="newPageUrl" placeholder="Facebook Page URL..." class="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-64">
+                    <button @click="addPage()" :disabled="loading" class="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 shadow-sm transition-all">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add Page
+                    </button>
+                </div>
+
+                <!-- Theme Toggle -->
+                <button @click="darkMode = !darkMode" class="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all">
+                    <i x-show="!darkMode" data-lucide="moon" class="w-5 h-5"></i>
+                    <i x-show="darkMode" data-lucide="sun" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main View Container -->
+        <main class="flex-1 p-8 overflow-y-auto">
+            
+            <!-- Dashboard View -->
+            <div x-show="activeTab === 'dashboard'" class="space-y-8">
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">Dashboard Overview</h1>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Monitor your aggregated Facebook pages, reel counts, and local storage stats.</p>
+                </div>
+
+                <!-- Stat Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Saved Pages</p>
+                            <h3 class="text-3xl font-bold mt-1" x-text="stats.total_pages">0</h3>
+                        </div>
+                        <div class="p-3 bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-xl">
+                            <i data-lucide="users" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Total Reels</p>
+                            <h3 class="text-3xl font-bold mt-1" x-text="stats.total_reels">0</h3>
+                        </div>
+                        <div class="p-3 bg-purple-50 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 rounded-xl">
+                            <i data-lucide="film" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Downloaded Archives</p>
+                            <h3 class="text-3xl font-bold mt-1" x-text="stats.downloaded_reels">0</h3>
+                        </div>
+                        <div class="p-3 bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-xl">
+                            <i data-lucide="download-cloud" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-500 dark:text-gray-400">Storage Used</p>
+                            <h3 class="text-3xl font-bold mt-1"><span x-text="stats.storage_mb">0</span> <span class="text-sm font-normal text-gray-400">MB</span></h3>
+                        </div>
+                        <div class="p-3 bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 rounded-xl">
+                            <i data-lucide="hard-drive" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Reels Feed -->
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-semibold">Recent Reels Feed</h2>
+                        <button @click="activeTab = 'reels'" class="text-sm text-indigo-600 dark:text-indigo-400 font-medium hover:underline">View All →</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <template x-for="reel in reels.slice(0, 4)" :key="reel.id">
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col">
+                                <div class="relative aspect-[9/16] bg-gray-100 dark:bg-gray-700">
+                                    <img :src="reel.thumbnail_url || 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=500&auto=format&fit=crop&q=60'" class="w-full h-full object-cover">
+                                    <a :href="reel.video_url" target="_blank" class="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer" title="Open on Facebook">
+                                        <div class="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center text-indigo-600 shadow-lg">
+                                            <i data-lucide="external-link" class="w-6 h-6"></i>
+                                        </div>
+                                    </a>
+                                    <span class="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-xs px-2.5 py-1 rounded-lg flex items-center gap-1">
+                                        <i data-lucide="eye" class="w-3 h-3"></i> <span x-text="reel.views.toLocaleString()"></span>
+                                    </span>
+                                </div>
+                                <div class="p-4 flex-1 flex flex-col justify-between">
+                                    <p class="text-sm font-medium line-clamp-2" x-text="reel.title || 'Untitled Reel'"></p>
+                                    <div class="mt-4 flex items-center justify-between pt-3 border-t border-gray-100 dark:border-gray-700">
+                                        <span class="text-xs text-gray-500" x-text="reel.page_name"></span>
+                                        <div class="flex items-center gap-2">
+                                            <a :href="reel.video_url" target="_blank" class="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all" title="Open on Web">
+                                                <i data-lucide="external-link" class="w-4 h-4"></i>
+                                            </a>
+                                            <button @click="downloadReel(reel.id)" class="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 rounded-xl transition-all" title="Download Reel">
+                                                <i data-lucide="download" class="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Saved Pages View -->
+            <div x-show="activeTab === 'pages'" class="space-y-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-2xl font-bold tracking-tight">Saved Facebook Pages</h1>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Manage tracked pages, trigger synchronization, and clean up archives.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <template x-for="page in pages" :key="page.id">
+                        <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col justify-between space-y-4">
+                            <div class="flex items-start gap-4">
+                                <img :src="page.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60'" class="w-14 h-14 rounded-2xl object-cover border border-gray-100 dark:border-gray-700">
+                                <div class="flex-1 min-w-0">
+                                    <h3 class="font-semibold text-base truncate" x-text="page.name"></h3>
+                                    <a :href="page.url" target="_blank" class="text-xs text-indigo-600 dark:text-indigo-400 truncate hover:underline block" x-text="page.url"></a>
+                                    <span class="inline-block mt-2 text-xs bg-gray-100 dark:bg-gray-700 px-2.5 py-1 rounded-lg text-gray-600 dark:text-gray-300" x-text="page.category || 'Page'"></span>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-gray-700">
+                                <span class="text-xs font-medium text-gray-500"><span x-text="page.reels_count"></span> Reels Cached</span>
+                                <div class="flex items-center gap-2">
+                                    <button @click="syncReels(page.id)" class="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 rounded-xl transition-all" title="Sync Reels">
+                                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                                    </button>
+                                    <button @click="deletePage(page.id)" class="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/40 rounded-xl transition-all" title="Delete Page">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Reels Explorer View -->
+            <div x-show="activeTab === 'reels'" class="space-y-6">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 class="text-2xl font-bold tracking-tight">Reels Explorer</h1>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Browse, filter, view details, and download reels from all tracked pages.</p>
+                    </div>
+                    <!-- Filter Controls -->
+                    <div class="flex items-center gap-3">
+                        <select x-model="selectedPageFilter" @change="fetchReels()" class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">All Pages</option>
+                            <template x-for="p in pages" :key="p.id">
+                                <option :value="p.id" x-text="p.name"></option>
+                            </template>
+                        </select>
+                        <label class="flex items-center gap-2 text-sm cursor-pointer bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-4 py-2 rounded-xl">
+                            <input type="checkbox" x-model="downloadedOnly" @change="fetchReels()" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            Downloaded Only
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Reels Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                    <template x-for="reel in reels" :key="reel.id">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col">
+                            <div class="relative aspect-[9/16] bg-gray-100 dark:bg-gray-700">
+                                <img :src="reel.thumbnail_url || 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=500&auto=format&fit=crop&q=60'" class="w-full h-full object-cover">
+                                <a :href="reel.video_url" target="_blank" class="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer" title="Open on Facebook">
+                                    <div class="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center text-indigo-600 shadow-lg">
+                                        <i data-lucide="external-link" class="w-6 h-6"></i>
+                                    </div>
+                                </a>
+                                <span class="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white text-xs px-2.5 py-1 rounded-lg flex items-center gap-1">
+                                    <i data-lucide="eye" class="w-3 h-3"></i> <span x-text="reel.views.toLocaleString()"></span>
+                                </span>
+                                <span class="absolute top-3 right-3 text-xs px-2.5 py-1 rounded-lg font-medium" :class="reel.downloaded_status === 'completed' ? 'bg-emerald-500 text-white' : 'bg-black/60 text-gray-300 backdrop-blur-md'" x-text="reel.downloaded_status"></span>
+                            </div>
+                            <div class="p-4 flex-1 flex flex-col justify-between">
+                                <p class="text-sm font-medium line-clamp-2" x-text="reel.title || 'Untitled Reel'"></p>
+                                <div class="mt-4 flex items-center justify-between pt-3 border-t border-gray-100 dark:border-gray-700">
+                                    <span class="text-xs text-gray-500" x-text="reel.page_name"></span>
+                                    <div class="flex items-center gap-2">
+                                        <a :href="reel.video_url" target="_blank" class="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all" title="Open External">
+                                            <i data-lucide="external-link" class="w-4 h-4"></i>
+                                        </a>
+                                        <button @click="downloadReel(reel.id)" class="p-2 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 rounded-xl transition-all" title="Download Reel">
+                                            <i data-lucide="download" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div x-show="toastMessage" x-transition class="fixed bottom-6 right-6 z-50 bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-medium" style="display: none;">
+        <i data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>
+        <span x-text="toastMessage"></span>
+    </div>
+
+    <!-- App JS -->
+    <script src="/static/js/app.js"></script>
+
+    <!-- Init Lucide Icons -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+        });
+        document.addEventListener('alpine:updated', () => {
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

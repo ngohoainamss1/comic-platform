@@ -1,0 +1,44 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String             @id @default(uuid())
+  tiktokUniqueId String            @unique
+  nickname      String?
+  avatarUrl     String?
+  totalDiamonds Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  transactions  GiftTransaction[]
+}
+
+model Match {
+  id            String             @id @default(uuid())
+  roomName      String
+  winnerTeam    String?
+  leftScore     Int                @default(0)
+  rightScore    Int                @default(0)
+  durationSec   Int                @default(0)
+  createdAt     DateTime           @default(now())
+  transactions  GiftTransaction[]
+}
+
+model GiftTransaction {
+  id           String   @id @default(uuid())
+  matchId      String
+  match        Match    @relation(fields: [matchId], references: [id])
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  giftName     String
+  diamondCount Int
+  repeatCount  Int
+  totalPoints  Int
+  team         String
+  createdAt    DateTime @default(now())
+}

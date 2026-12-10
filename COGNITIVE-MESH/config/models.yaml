@@ -1,0 +1,134 @@
+default_model: gemini-3.8-flash-high
+api:
+  base_url: ${EASYCLI_BASE_URL}
+  api_key: ${EASYCLI_API_KEY}
+  api_type: openai
+profiles:
+  quick:
+    description: Fast single-pass for simple factual or formatting tasks
+    model: gemini-3.5-flash-lite
+    temperature: 0.7
+    top_p: 0.9
+    max_tokens: 2048
+    frequency_penalty: 0.0
+    presence_penalty: 0.0
+    stop_sequences: []
+    timeout: 30
+    max_retries: 2
+  normal:
+    description: Balanced mode for standard analysis and generation tasks
+    model: gemini-3.5-flash-lite
+    temperature: 0.5
+    top_p: 0.85
+    max_tokens: 4096
+    frequency_penalty: 0.1
+    presence_penalty: 0.1
+    stop_sequences: []
+    timeout: 60
+    max_retries: 3
+  deep:
+    description: High-quality mode for complex analysis, coding, and research
+    model: gemini-3.8-flash-high
+    temperature: 0.3
+    top_p: 0.8
+    max_tokens: 8192
+    frequency_penalty: 0.15
+    presence_penalty: 0.15
+    stop_sequences: []
+    timeout: 120
+    max_retries: 3
+  ultimate:
+    description: Maximum reasoning depth with debate, verification, and synthesis
+    model: gemini-3.8-flash-high
+    temperature: 0.15
+    top_p: 0.75
+    max_tokens: 16384
+    frequency_penalty: 0.2
+    presence_penalty: 0.2
+    stop_sequences: []
+    timeout: 180
+    max_retries: 4
+agent_token_overrides:
+  planner:
+    quick: 1024
+    normal: 3072
+    deep: 6144
+    ultimate: 12288
+  analyst:
+    quick: 1536
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  explorer:
+    quick: 1536
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  researcher:
+    quick: 2048
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  creator:
+    quick: 2048
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  developer:
+    quick: 2048
+    normal: 6144
+    deep: 12288
+    ultimate: 16384
+  executor:
+    quick: 1024
+    normal: 2048
+    deep: 4096
+    ultimate: 8192
+  critic:
+    quick: 1536
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  verifier:
+    quick: 1536
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+  synthesizer:
+    quick: 2048
+    normal: 4096
+    deep: 8192
+    ultimate: 16384
+agent_temperature_overrides:
+  creator:
+    quick: 0.85
+    normal: 0.75
+    deep: 0.6
+    ultimate: 0.5
+  critic:
+    quick: 0.3
+    normal: 0.2
+    deep: 0.15
+    ultimate: 0.1
+  verifier:
+    quick: 0.2
+    normal: 0.15
+    deep: 0.1
+    ultimate: 0.05
+  developer:
+    quick: 0.4
+    normal: 0.3
+    deep: 0.2
+    ultimate: 0.1
+rate_limits:
+  max_concurrent_requests: 10
+  requests_per_minute: 60
+  tokens_per_minute: 200000
+  backoff_base: 1.5
+  backoff_max: 60
+parsing:
+  enforce_json: true
+  strip_markdown_fences: true
+  max_parse_retries: 2
+chief_model: gemini-3.8-flash-high
+worker_model: gemini-3.5-flash-lite

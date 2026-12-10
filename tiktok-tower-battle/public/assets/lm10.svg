@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 950" width="500" height="950">
+  <defs>
+    <linearGradient id="skin10" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fce4d8"/>
+      <stop offset="100%" stop-color="#dfa993"/>
+    </linearGradient>
+    <linearGradient id="lm10Shirt" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffb6c1"/>
+      <stop offset="100%" stop-color="#e28898"/>
+    </linearGradient>
+    <linearGradient id="lm10Shorts" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#222222"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Body Group -->
+  <g transform="translate(250, 520)">
+    <!-- Shoulders & Torso in Inter Miami Pink -->
+    <path d="M-110 80 Q-130 180 -100 280 L100 280 Q130 180 110 80 Z" fill="url(#lm10Shirt)"/>
+    <!-- Black collar details -->
+    <path d="M-60 80 Q0 120 60 80 L50 60 Q0 90 -50 60 Z" fill="#111111"/>
+    <!-- Shorts -->
+    <path d="M-100 280 L100 280 L120 420 L-120 420 Z" fill="url(#lm10Shorts)"/>
+    
+    <!-- Arms crossed iconic pose -->
+    <path d="M-105 100 C-160 140 -150 250 -80 230 L-50 190" fill="none" stroke="url(#lm10Shirt)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M105 100 C160 140 150 250 80 230 L50 190" fill="none" stroke="url(#lm10Shirt)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Head / Bobblehead Face -->
+    <ellipse cx="0" cy="-110" rx="100" ry="120" fill="url(#skin10)" stroke="#c48a73" stroke-width="3"/>
+    
+    <!-- Hair & Beard (Messi brown hair & beard) -->
+    <path d="M-95 -180 C-40 -250 40 -250 95 -180 C105 -130 70 -200 0 -210 C-70 -200 -105 -130 -95 -180 Z" fill="#3b220c"/>
+    <!-- Beard -->
+    <path d="M-75 -90 Q0 15 75 -90 Q85 -20 50 20 Q0 50 -50 20 Q-85 -20 -75 -90 Z" fill="#523011"/>
+
+    <!-- Eyes (Friendly smiling anime/3D render style) -->
+    <ellipse cx="-35" cy="-115" rx="14" ry="18" fill="#ffffff"/>
+    <ellipse cx="35" cy="-115" rx="14" ry="18" fill="#ffffff"/>
+    <ellipse cx="-33" cy="-113" rx="8" ry="11" fill="#222222"/>
+    <ellipse cx="37" cy="-113" rx="8" ry="11" fill="#222222"/>
+    <circle cx="-35" cy="-117" r="3" fill="#ffffff"/>
+    <circle cx="35" cy="-117" r="3" fill="#ffffff"/>
+
+    <!-- Eyebrows -->
+    <path d="M-52 -140 Q-35 -148 -18 -138" fill="none" stroke="#3b220c" stroke-width="4" stroke-linecap="round"/>
+    <path d="M18 -138 Q35 -148 52 -140" fill="none" stroke="#3b220c" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- Nose -->
+    <path d="M-5 -110 Q0 -90 6 -105" fill="none" stroke="#c48a73" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- Gentle Smile -->
+    <path d="M-28 -65 Q0 -42 28 -65" fill="none" stroke="#a03030" stroke-width="5" stroke-linecap="round"/>
+
+    <!-- Ears -->
+    <circle cx="-102" cy="-110" r="10" fill="url(#skin10)"/>
+    <circle cx="102" cy="-110" r="10" fill="url(#skin10)"/>
+
+    <!-- Captain Armband & Number 10 Badge -->
+    <rect x="75" y="110" width="30" height="15" rx="4" fill="#ffb6c1" stroke="#000" stroke-width="1.5"/>
+    <text x="0" y="210" font-family="Anton, Impact, sans-serif" font-size="100" fill="#ffffff" stroke="#ffb6c1" stroke-width="3" text-anchor="middle">10</text>
+  </g>
+</svg>

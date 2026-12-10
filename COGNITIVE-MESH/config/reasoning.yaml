@@ -1,0 +1,365 @@
+# ============================================================================
+# COGNITIVE-MESH :: Reasoning Strategy Configurations
+# ============================================================================
+# Defines how the orchestrator behaves in each reasoning mode.  Higher modes
+# activate more agents, deeper exploration, and stricter verification at the
+# cost of latency and token usage.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Complexity Classifier
+# ---------------------------------------------------------------------------
+# Used by the orchestrator to auto-select the reasoning mode when the user
+# does not specify one.  Scored 0–100 based on heuristics.
+# ---------------------------------------------------------------------------
+complexity_classifier:
+  thresholds:
+    quick: 25          # Score 0–25   → quick mode
+    normal: 50         # Score 26–50  → normal mode
+    deep: 75           # Score 51–75  → deep mode
+    ultimate: 100      # Score 76–100 → ultimate mode
+
+  # Signals that increase the complexity score
+  complexity_signals:
+    - signal: "multi_step"
+      description: "Task requires multiple sequential steps"
+      weight: 15
+    - signal: "cross_domain"
+      description: "Task spans multiple knowledge domains"
+      weight: 20
+    - signal: "ambiguous"
+      description: "Task has ambiguous or underspecified requirements"
+      weight: 15
+    - signal: "high_stakes"
+      description: "Errors would have significant consequences"
+      weight: 25
+    - signal: "novel"
+      description: "Task involves novel or uncommon patterns"
+      weight: 10
+    - signal: "long_context"
+      description: "Task requires processing large amounts of context"
+      weight: 10
+    - signal: "code_generation"
+      description: "Task involves writing non-trivial code"
+      weight: 15
+    - signal: "research_required"
+      description: "Task requires external information gathering"
+      weight: 10
+
+# ---------------------------------------------------------------------------
+# Reasoning Mode Strategies
+# ---------------------------------------------------------------------------
+strategies:
+
+  # =========================================================================
+  # QUICK MODE – Single-agent, single-pass
+  # =========================================================================
+  quick:
+    description: >
+      Fast single-pass reasoning for simple, well-defined tasks.  Uses one
+      agent with minimal overhead.  No debate, no verification.
+    max_agents: 1
+    max_iterations: 1
+    parallel_execution: false
+
+    planning:
+      enabled: false                   # Skip formal planning
+      use_cached_plans: true           # Reuse similar past plans
+
+    exploration:
+      enabled: false
+      num_branches: 1
+      exploration_depth: 1
+      prune_threshold: 0.0
+
+    debate:
+      enabled: false
+      rounds: 0
+      require_consensus: false
+
+    verification:
+      enabled: false
+      depth: "none"                    # none | shallow | standard | deep | exhaustive
+      cove_questions: 0
+      independent_rederivation: false
+
+    synthesis:
+      enabled: false                   # Direct agent output, no synthesis pass
+      conflict_resolution: false
+
+    self_reflection:
+      enabled: false
+      max_reflection_rounds: 0
+
+    token_budget:
+      max_total_tokens: 4096
+      budget_allocation:
+        planning: 0.0
+        execution: 1.0
+        verification: 0.0
+        synthesis: 0.0
+
+  # =========================================================================
+  # NORMAL MODE – Multi-agent with basic verification
+  # =========================================================================
+  normal:
+    description: >
+      Balanced mode for standard tasks.  Uses planning, 2–3 agents, and
+      a lightweight verification pass.
+    max_agents: 4
+    max_iterations: 3
+    parallel_execution: true
+
+    planning:
+      enabled: true
+      use_cached_plans: true
+      max_subtasks: 5                  # Cap on DAG nodes
+      replan_on_failure: true
+
+    exploration:
+      enabled: false
+      num_branches: 2
+      exploration_depth: 2
+      prune_threshold: 0.3
+
+    debate:
+      enabled: false
+      rounds: 0
+      require_consensus: false
+
+    verification:
+      enabled: true
+      depth: "shallow"
+      cove_questions: 3
+      independent_rederivation: false
+      spot_check_count: 2              # Number of claims to spot-check
+
+    synthesis:
+      enabled: true
+      conflict_resolution: false
+      format_adaptation: true          # Adapt output format to task type
+
+    self_reflection:
+      enabled: true
+      max_reflection_rounds: 1
+      reflection_trigger: "low_confidence"   # When to trigger reflection
+      confidence_threshold: 0.6              # Below this → reflect
+
+    token_budget:
+      max_total_tokens: 16384
+      budget_allocation:
+        planning: 0.15
+        execution: 0.55
+        verification: 0.15
+        synthesis: 0.15
+
+  # =========================================================================
+  # DEEP MODE – Full pipeline with exploration and debate
+  # =========================================================================
+  deep:
+    description: >
+      Thorough mode for complex tasks.  Activates exploration, structured
+      debate, multi-agent collaboration, and standard verification.
+    max_agents: 8
+    max_iterations: 5
+    parallel_execution: true
+
+    planning:
+      enabled: true
+      use_cached_plans: true
+      max_subtasks: 10
+      replan_on_failure: true
+      adaptive_replanning: true        # Replan mid-execution if needed
+
+    exploration:
+      enabled: true
+      num_branches: 3
+      exploration_depth: 3
+      prune_threshold: 0.4
+      diversity_bonus: 0.15            # Bonus for diverse approaches
+
+    debate:
+      enabled: true
+      rounds: 2
+      require_consensus: false
+      devil_advocate_probability: 0.7  # Chance critic plays devil's advocate
+      red_team: false
+
+    verification:
+      enabled: true
+      depth: "standard"
+      cove_questions: 5
+      independent_rederivation: true
+      spot_check_count: 5
+      cross_verify: true               # Multiple verifiers cross-check
+
+    synthesis:
+      enabled: true
+      conflict_resolution: true
+      format_adaptation: true
+      evidence_weighting: true         # Weight by source reliability
+      citation_required: true
+
+    self_reflection:
+      enabled: true
+      max_reflection_rounds: 2
+      reflection_trigger: "always"
+      confidence_threshold: 0.7
+      meta_cognitive_check: true       # Agent assesses its own reasoning
+
+    token_budget:
+      max_total_tokens: 65536
+      budget_allocation:
+        planning: 0.10
+        execution: 0.45
+        verification: 0.20
+        synthesis: 0.15
+        exploration: 0.10
+
+  # =========================================================================
+  # ULTIMATE MODE – Maximum depth with full adversarial pipeline
+  # =========================================================================
+  ultimate:
+    description: >
+      Maximum reasoning depth.  Activates all agents, multi-round adversarial
+      debate, red-team analysis, exhaustive verification, and evidence-weighted
+      synthesis.  Reserved for high-stakes or highly complex problems.
+    max_agents: 10
+    max_iterations: 8
+    parallel_execution: true
+
+    planning:
+      enabled: true
+      use_cached_plans: false          # Always plan fresh
+      max_subtasks: 20
+      replan_on_failure: true
+      adaptive_replanning: true
+      multi_plan_generation: true      # Generate multiple candidate plans
+      num_candidate_plans: 3           # Pick the best plan via evaluation
+
+    exploration:
+      enabled: true
+      num_branches: 5
+      exploration_depth: 5
+      prune_threshold: 0.3
+      diversity_bonus: 0.25
+      backtracking_enabled: true       # Allow revisiting pruned branches
+      monte_carlo_sampling: true       # MCTS-style branch evaluation
+
+    debate:
+      enabled: true
+      rounds: 4
+      require_consensus: true
+      consensus_threshold: 0.8        # Minimum agreement for consensus
+      devil_advocate_probability: 1.0  # Always play devil's advocate
+      red_team: true                   # Full red-team analysis
+      red_team_personas:               # Different adversarial perspectives
+        - "security_auditor"
+        - "hostile_user"
+        - "edge_case_explorer"
+        - "domain_expert_skeptic"
+
+    verification:
+      enabled: true
+      depth: "exhaustive"
+      cove_questions: 10
+      independent_rederivation: true
+      spot_check_count: 10
+      cross_verify: true
+      formal_consistency_check: true   # Check logical consistency formally
+      regression_check: true           # Verify against known-good baselines
+      dual_verification: true          # Two independent verification passes
+
+    synthesis:
+      enabled: true
+      conflict_resolution: true
+      format_adaptation: true
+      evidence_weighting: true
+      citation_required: true
+      multi_perspective_summary: true  # Summarise from multiple viewpoints
+      confidence_calibration: true     # Calibrate confidence against evidence
+      uncertainty_quantification: true # Explicit uncertainty bounds
+
+    self_reflection:
+      enabled: true
+      max_reflection_rounds: 3
+      reflection_trigger: "always"
+      confidence_threshold: 0.85
+      meta_cognitive_check: true
+      epistemological_audit: true      # "What do we know, and how do we know it?"
+      assumption_stress_test: true     # Systematically challenge assumptions
+
+    token_budget:
+      max_total_tokens: 262144
+      budget_allocation:
+        planning: 0.10
+        execution: 0.30
+        exploration: 0.15
+        debate: 0.15
+        verification: 0.15
+        synthesis: 0.15
+
+# ---------------------------------------------------------------------------
+# Convergence & Termination Criteria
+# ---------------------------------------------------------------------------
+convergence:
+  # When to stop iterating, even if max_iterations not reached
+  early_stop_conditions:
+    - condition: "consensus_reached"
+      description: "All participating agents agree on the solution"
+    - condition: "confidence_plateau"
+      description: "Confidence score has not improved for N rounds"
+      plateau_rounds: 2
+    - condition: "token_budget_exhausted"
+      description: "Total token budget has been consumed"
+    - condition: "diminishing_returns"
+      description: "Marginal improvement per iteration below threshold"
+      improvement_threshold: 0.02
+
+  # Minimum quality thresholds for the final output
+  quality_gates:
+    quick:
+      min_confidence: 0.5
+      require_verification: false
+    normal:
+      min_confidence: 0.6
+      require_verification: true
+    deep:
+      min_confidence: 0.75
+      require_verification: true
+      require_critique: true
+    ultimate:
+      min_confidence: 0.85
+      require_verification: true
+      require_critique: true
+      require_consensus: true
+
+# ---------------------------------------------------------------------------
+# Fallback & Escalation
+# ---------------------------------------------------------------------------
+fallback:
+  # What to do when a reasoning mode fails to meet quality gates
+  escalation_chain:
+    - from: "quick"
+      to: "normal"
+      trigger: "quality_gate_failure"
+    - from: "normal"
+      to: "deep"
+      trigger: "quality_gate_failure"
+    - from: "deep"
+      to: "ultimate"
+      trigger: "quality_gate_failure"
+
+  # Maximum escalations before giving up
+  max_escalations: 2
+
+  # Fallback when ultimate mode also fails
+  ultimate_fallback:
+    action: "return_best_effort"
+    include_caveats: true
+    include_confidence: true
+    notify_user: true
+    message: >
+      The system was unable to reach the required confidence level after
+      exhaustive analysis.  The best-effort result is provided below with
+      detailed caveats and confidence assessments.

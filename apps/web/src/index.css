@@ -1,0 +1,136 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+html,
+body {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+  overscroll-behavior-y: auto;
+}
+
+body {
+  background-color: #121318;
+  color: #f4f4f6;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+.container-page {
+  width: 100%;
+  max-width: 1360px;
+}
+
+.hover-lift {
+  transition: transform 0.18s ease, filter 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-1px);
+}
+
+.tap-44 {
+  min-height: 36px;
+  min-width: 36px;
+}
+
+.min-h-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.h-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.pt-safe {
+  padding-top: var(--sat);
+}
+
+.pb-safe {
+  padding-bottom: var(--sab);
+}
+
+.px-safe {
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #121318;
+}
+::-webkit-scrollbar-thumb {
+  background: #2b2d3a;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a855f7;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 2.5s infinite linear;
+  background: linear-gradient(to right, #1b1c24 4%, #262834 25%, #1b1c24 36%);
+  background-size: 1000px 100%;
+}
+
+.text-outline {
+  text-shadow: 0 0 1px #000000f2, 0 0 2px #000000d9, 0 1px 3px #0009;
+}
+.text-outline-purple {
+  -webkit-text-stroke: 1px #d373ff;
+  paint-order: stroke fill;
+}
+.text-outline-purple-thin {
+  -webkit-text-stroke: 0.75px #d373ff;
+  paint-order: stroke fill;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vh-hover-scale-105:hover,
+  .vh-hover-scale-105:focus,
+  .vh-hover-scale-105:focus-visible {
+    transform: scale(1.05);
+  }
+}
+
+.eye-care-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background-color: rgba(255, 180, 100, 0.08);
+  mix-blend-mode: multiply;
+  transition: opacity 0.5s ease;
+}

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chi Tiết Truyện — HentaiVietSub</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .manga-detail-hero {
+      display: flex;
+      gap: 32px;
+      background-color: var(--bg-secondary);
+      padding: 32px;
+      border-radius: 12px;
+      margin-bottom: 32px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .manga-detail-cover {
+      width: 260px;
+      height: 360px;
+      border-radius: 8px;
+      object-fit: cover;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      flex-shrink: 0;
+    }
+    .manga-detail-info h1 {
+      font-size: 2rem;
+      margin-bottom: 8px;
+    }
+    .other-name {
+      color: var(--text-muted);
+      font-size: 1rem;
+      margin-bottom: 16px;
+      font-style: italic;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+      font-size: 0.95rem;
+    }
+    .meta-label {
+      color: var(--text-muted);
+    }
+    .action-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .chapter-list-box {
+      background-color: var(--bg-secondary);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+    }
+    .chapter-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+      cursor: pointer;
+    }
+    .chapter-item:last-child {
+      border-bottom: none;
+    }
+    .chapter-item:hover {
+      background-color: var(--bg-hover);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a href="index.html" class="brand">
+      <svg width="28" height="28" fill="var(--accent)" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      Hentai<span>VietSub</span>
+    </a>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">Trang Chủ</a>
+      <a href="genres.html" class="nav-link">Thể Loại</a>
+      <a href="bookmarks.html" class="nav-link">Tủ Truyện</a>
+      <a href="history.html" class="nav-link">Lịch Sử</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-btn" id="searchBtn" title="Tìm kiếm">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container" id="mainDetail">
+    <!-- Injected by JS -->
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; 2026 HentaiVietSub. Nền tảng đọc truyện tranh giả lập trực tuyến.</p>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const mangaId = params.get('id') || 'manga-1';
+      const manga = mockMangaList.find(m => m.id === mangaId) || mockMangaList[0];
+
+      document.title = `${manga.title} — HentaiVietSub`;
+
+      const isBookmarked = Storage.getBookmarks().includes(manga.id);
+
+      const container = document.getElementById('mainDetail');
+      container.innerHTML = `
+        <div class="manga-detail-hero">
+          <img src="${manga.thumb}" alt="${manga.title}" class="manga-detail-cover">
+          <div class="manga-detail-info">
+            <h1>${manga.title}</h1>
+            <div class="other-name">Tên khác: ${manga.otherName}</div>
+            <div class="tags-row" style="margin-bottom: 16px;">
+              ${manga.genres.map(g => `<span class="tag">${g}</span>`).join('')}
+            </div>
+            <div class="meta-grid">
+              <div><span class="meta-label">Tác giả:</span> <strong>${manga.author}</strong></div>
+              <div><span class="meta-label">Tình trạng:</span> <strong>${manga.status}</strong></div>
+              <div><span class="meta-label">Lượt xem:</span> <strong>${manga.views}</strong></div>
+              <div><span class="meta-label">Yêu thích:</span> <strong>${manga.likes}</strong></div>
+            </div>
+            <p style="color: var(--text-muted); margin-bottom: 20px;">${manga.description}</p>
+            <div class="action-row">
+              <button class="btn-primary" onclick="window.location.href='reader.html?manga=${manga.id}&ch=${manga.chapters[0].id}'">Đọc Từ Đầu</button>
+              <button class="icon-btn" id="bookmarkBtn" title="Thêm vào tủ truyện" style="width: 44px; height: 44px; background: ${isBookmarked ? 'var(--accent)' : 'var(--bg-card)'};">
+                <svg width="22" height="22" fill="${isBookmarked ? 'white' : 'none'}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chapter-list-box">
+          <div class="section-header" style="margin-bottom: 16px;">
+            <h2 class="section-title">Danh Sách Chương (${manga.chapters.length})</h2>
+          </div>
+          <div>
+            ${manga.chapters.map(ch => `
+              <div class="chapter-item" onclick="window.location.href='reader.html?manga=${manga.id}&ch=${ch.id}'">
+                <span style="font-weight: 500;">${ch.title}</span>
+                <span style="color: var(--text-muted); font-size: 0.85rem;">${ch.updateTime}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('bookmarkBtn').addEventListener('click', () => {
+        const active = Storage.toggleBookmark(manga.id);
+        const btn = document.getElementById('bookmarkBtn');
+        btn.style.background = active ? 'var(--accent)' : 'var(--bg-card)';
+        btn.querySelector('svg').setAttribute('fill', active ? 'white' : 'none');
+        alert(active ? 'Đã thêm vào tủ truyện thành công!' : 'Đã xóa khỏi tủ truyện.');
+      });
+    });
+  </script>
+</body>
+</html>

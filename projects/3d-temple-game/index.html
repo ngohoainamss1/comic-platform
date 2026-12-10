@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Zen Temple — Đi Chùa 3D Trực Tuyến</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js for 3D Graphics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050508; font-family: sans-serif; user-select: none; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        .ui-layer { position: relative; z-index: 10; pointer-events: none; }
+        .interactive { pointer-events: auto; }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1.3); }
+        .floating-merit { animation: floatUp 0.9s ease-out forwards; }
+        }
+    </style>
+</head>
+<body class="text-amber-50">
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay Layer -->
+    <div class="ui-layer absolute inset-0 flex flex-col justify-between p-6 pointer-events-none">
+        
+        <!-- Top HUD -->
+        <header class="interactive w-full max-w-4xl mx-auto flex justify-between items-center bg-slate-950/80 border border-amber-900/50 backdrop-blur-md px-6 py-4 rounded-2xl shadow-2xl">
+            <div class="flex items-center gap-3">
+                <span class="text-3xl">🪷</span>
+                <div>
+                    <h1 class="text-lg font-black text-amber-300 tracking-wider">THỜI GIAN TỊNH TÂM 3D</h1>
+                    <p id="rankText" class="text-xs text-amber-400/80 font-medium">Cảnh giới: Phàm Nhân</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-3xl font-black text-amber-400" id="meritCount">0</div>
+                <p class="text-[10px] text-amber-200/60 uppercase tracking-widest">Công Đức 3D</p>
+            </div>
+        </header>
+
+        <!-- Floating Merit Popup Container -->
+        <div id="popupContainer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+        <!-- Bottom Controls & Shop -->
+        <div class="interactive w-full max-w-4xl mx-auto flex flex-col sm:flex-row justify-between items-end gap-4">
+            
+            <!-- Upgrades Box -->
+            <div class="bg-slate-950/80 border border-amber-900/50 backdrop-blur-md p-4 rounded-2xl shadow-2xl w-full sm:w-80 flex flex-col gap-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 border-b border-amber-900/40 pb-2">
+                    🛍️ Cúng Dường Tự Động
+                </h3>
+                <div class="space-y-2 text-xs">
+                    <button onclick="buyUpgrade('incense')" class="w-full bg-amber-950/40 hover:bg-amber-900/60 border border-amber-700/40 p-2.5 rounded-xl flex justify-between items-center transition">
+                        <span>🕯️ Nhang Trầm (+1/s)</span>
+                        <span id="incenseCost" class="font-bold text-amber-400">50 🪷</span>
+                    </button>
+                    <button onclick="buyUpgrade('monk')" class="w-full bg-amber-950/40 hover:bg-amber-900/60 border border-amber-700/40 p-2.5 rounded-xl flex justify-between items-center transition">
+                        <span>🧘 Sư Sa-di (+5/s)</span>
+                        <span id="monkCost" class="font-bold text-amber-400">300 🪷</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Audio & Info -->
+            <div class="bg-slate-950/80 border border-amber-900/50 backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4">
+                <span class="text-xs text-amber-300/80">🖱️ Xoay chuột để nhìn quanh | Click vào Mỗ 3D để gõ</span>
+                <button onclick="toggleAudio()" id="audioBtn" class="bg-amber-800/60 hover:bg-amber-700 text-amber-200 px-4 py-2 rounded-xl text-xs font-bold transition border border-amber-600/40">
+                    🔊 Bật Âm Thanh Mõ
+                </button>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Three.js 3D Temple Simulation Script -->
+    <script>
+        // Game State
+        let gameState = {
+            merit: 0,
+            perClick: 1,
+            perSec: 0,
+            upgrades: {
+                incense: { count: 0, cost: 50, cps: 1 },
+                monk: { count: 0, cost: 300, cps: 5 }
+            }
+        };
+
+        const ranks = [
+            { threshold: 0, name: "Phàm Nhân" },
+            { threshold: 100, name: "Tập Sự Tịnh Tâm" },
+            { threshold: 500, name: "Sa-di Đắc Đạo" },
+            { threshold: 2000, name: "Đại Đức Thiền Sư" },
+            { threshold: 10000, name: "Hòa Thượng Tôn Giả" },
+            { threshold: 50000, name: "La Hán Tự Tại" },
+        ];
+
+        let audioEnabled = false;
+        let audioCtx = null;
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            const btn = document.getElementById('audioBtn');
+            if (audioEnabled) {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                btn.innerHTML = "🔊 Đang Bật Âm Thanh";
+            } else {
+                btn.innerHTML = "🔊 Bật Âm Thanh Mõ";
+            }
+        }
+
+        function playSound() {
+            if (!audioEnabled || !audioCtx) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(70, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.8, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } catch(e) {}
+        }
+
+        // --- THREE.JS 3D SCENE SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050508, 0.035);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 3, 7);
+        camera.lookAt(0, 1, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0xffedd5, 0.6);
+        scene.add(ambientLight);
+
+        const pointLight = new THREE.PointLight(0xf59e0b, 2, 20);
+        pointLight.position.set(0, 5, 2);
+        pointLight.castShadow = true;
+        scene.add(pointLight);
+
+        // Temple Wooden Altar Table
+        const tableGeo = new THREE.BoxGeometry(4, 0.4, 2.5);
+        const tableMat = new THREE.MeshStandardMaterial({ color: 0x3d1c02, roughness: 0.6 });
+        const table = new THREE.Mesh(tableGeo, tableMat);
+        table.position.set(0, 0, 0);
+        table.receiveShadow = true;
+        scene.add(table);
+
+        // Table legs
+        const legGeo = new THREE.CylinderGeometry(0.1, 0.1, 2);
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x271201 });
+        for (let x of [-1.8, 1.8]) {
+            for (let z of [-1.1, 1.1]) {
+                const leg = new THREE.Mesh(legGeo, legMat);
+                leg.position.set(x, -1, z);
+                scene.add(leg);
+            }
+        }
+
+        // 3D Wooden Fish (Mõ Gỗ 3D - Torus / Sphere combination)
+        const fishGroup = new THREE.Group();
+        
+        const bodyGeo = new THREE.SphereGeometry(0.8, 32, 32);
+        bodyGeo.scale(1, 0.7, 1.2);
+        const fishMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4, metalness: 0.1 });
+        const fishBody = new THREE.Mesh(bodyGeo, fishMat);
+        fishBody.castShadow = true;
+        fishGroup.add(fishBody);
+
+        // Golden rim decoration
+        const rimGeo = new THREE.TorusGeometry(0.75, 0.08, 16, 100);
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 });
+        const rim = new THREE.Mesh(rimGeo, rimMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(0, 0, 0);
+        fishGroup.add(rim);
+
+        fishGroup.position.set(0, 0.5, 0);
+        scene.add(fishGroup);
+
+        // Raycasting for clicking the 3D Wooden Fish
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('pointerdown', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(fishGroup.children);
+
+            if (intersects.length > 0) {
+                strikeWoodenFish(event.clientX, event.clientY);
+            }
+        });
+
+        function strikeWoodenFish(clientX, clientY) {
+            gameState.merit += gameState.perClick;
+            playSound();
+            updateUI();
+
+            // 3D animation bump
+            fishGroup.scale.set(1.15, 0.85, 1.15);
+            setTimeout(() => fishGroup.scale.set(1, 1, 1), 100);
+
+            // Floating 2D text
+            const container = document.getElementById('popupContainer');
+            const el = document.createElement('div');
+            el.className = 'absolute text-amber-300 font-black text-xl floating-merit';
+            el.innerText = `+${gameState.perClick} Công Đức`;
+            el.style.left = `${clientX - 40}px`;
+            el.style.top = `${clientY - 40}px`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        function buyUpgrade(type) {
+            const up = gameState.upgrades[type];
+            if (gameState.merit >= up.cost) {
+                gameState.merit -= up.cost;
+                up.count += 1;
+                gameState.perSec += up.cps;
+                up.cost = Math.floor(up.cost * 1.18);
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('meritCount').innerText = Math.floor(gameState.merit).toLocaleString('vi-VN');
+            document.getElementById('incenseCost').innerText = `${gameState.upgrades.incense.cost} 🪷`;
+            document.getElementById('monkCost').innerText = `${gameState.upgrades.monk.cost} 🪷`;
+
+            let currentRank = ranks[0].name;
+            for (let r of ranks) {
+                if (gameState.merit >= r.threshold) currentRank = r.name;
+            }
+            document.getElementById('rankText').innerText = `Cảnh giới: ${currentRank}`;
+        }
+
+        // Passive income
+        setInterval(() => {
+            if (gameState.perSec > 0) {
+                gameState.merit += gameState.perSec / 10;
+                updateUI();
+            }
+        }, 100);
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Animation Loop
+        let clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+            
+            // Gentle floating/breathing of 3D fish
+            fishGroup.position.y = 0.5 + Math.sin(time * 2) * 0.05;
+
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>

@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark" style="--cdn-base:https://cdn.vinahentai.vip;--cdn-bg-body:url(https://cdn.vinahentai.vip/avatar-uploads/bg/bg-tile-v2.webp)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VinaHentai Pro - Đọc Truyện Tranh Hàng Đầu Việt Nam</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkbg: '#0b0c10',
+                        cardbg: '#161722',
+                        cardhover: '#1e202f',
+                        accent: '#e91e63',
+                        accenthover: '#d81b60',
+                        secondary: '#8b5cf6',
+                        txtprimary: '#f3f4f6',
+                        txtsecondary: '#9ca3af'
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #0b0c10;
+            background-image: var(--cdn-bg-body);
+            background-attachment: fixed;
+            background-repeat: repeat;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-txtprimary font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Header / Navbar -->
+    <header class="bg-[#12131c]/95 border-b border-gray-800/80 sticky top-0 z-50 backdrop-blur-md shadow-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Logo -->
+            <div class="flex items-center space-x-4">
+                <a href="#" onclick="switchView('home')" class="flex items-center space-x-2">
+                    <div class="bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 text-white font-black text-xl md:text-2xl px-3.5 py-1.5 rounded-xl shadow-lg tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-book-open-reader"></i> VINA<span class="text-pink-300">HENTAI</span>
+                    </div>
+                </a>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="hidden md:flex items-center relative max-w-md w-full mx-6">
+                <input type="text" id="searchInput" placeholder="Tìm kiếm tên truyện, tác giả..." class="w-full bg-[#1b1c28] border border-gray-700/70 rounded-full px-5 py-2 text-sm text-gray-200 focus:outline-none focus:border-accent shadow-inner transition">
+                <button onclick="handleSearch()" class="absolute right-4 text-gray-400 hover:text-accent"><i class="fa-solid fa-search"></i></button>
+            </div>
+
+            <!-- Right Actions -->
+            <div class="flex items-center space-x-3">
+                <button onclick="openUploadModal()" class="bg-[#1b1c28] hover:bg-gray-800 text-gray-200 border border-gray-700 text-xs md:text-sm font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-2 shadow">
+                    <i class="fa-solid fa-cloud-arrow-up text-blue-400"></i> <span class="hidden sm:inline">Đăng truyện</span>
+                </button>
+                <button onclick="alert('Tính năng Đăng nhập / Tủ sách cá nhân đang hoạt động ở phiên bản Pro.')" class="bg-gradient-to-r from-accent to-pink-600 hover:opacity-95 text-white text-xs md:text-sm font-bold px-4 py-2 rounded-xl shadow-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-user-astronaut"></i> Đăng Nhập
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs Bar -->
+        <nav aria-label="Điều hướng chính" class="no-scrollbar hidden w-full overflow-x-auto px-4 border-t border-gray-800/60 bg-[#0f1017]/90 lg:flex">
+            <div class="mx-auto flex shrink-0 items-center gap-2 md:gap-4 py-2.5">
+                <button onclick="switchView('home')" id="nav-home" class="nav-tab relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold text-white bg-accent shadow-md transition">
+                    <i class="fa-solid fa-house"></i> Trang chủ
+                </button>
+                <button onclick="switchView('ranking')" id="nav-ranking" class="nav-tab relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium text-txtsecondary hover:text-white hover:bg-gray-800/60 transition">
+                    <i class="fa-solid fa-trophy text-yellow-500"></i> BXH
+                </button>
+                <button onclick="switchView('summon')" id="nav-summon" class="nav-tab relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium text-txtsecondary hover:text-white hover:bg-gray-800/60 transition">
+                    <i class="fa-solid fa-wand-magic-sparkles text-purple-400"></i> Triệu hồi
+                </button>
+                <button onclick="openUploadModal()" class="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium text-txtsecondary hover:text-white hover:bg-gray-800/60 transition">
+                    <i class="fa-solid fa-cloud-arrow-up text-blue-400"></i> Đăng truyện
+                </button>
+                <button onclick="handleRandomManga()" class="relative inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium text-txtsecondary hover:text-white hover:bg-gray-800/60 transition">
+                    <i class="fa-solid fa-shuffle text-green-400"></i> Random
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full space-y-6">
+
+        <!-- Mobile Search -->
+        <div class="md:hidden relative w-full">
+            <input type="text" id="mobileSearchInput" placeholder="Tìm kiếm truyện..." class="w-full bg-[#161722] border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-accent shadow">
+            <button onclick="handleMobileSearch()" class="absolute right-4 top-3 text-gray-400"><i class="fa-solid fa-search"></i></button>
+        </div>
+
+        <!-- VIEW: HOME -->
+        <div id="view-home" class="space-y-6">
+            <!-- Hero Banner -->
+            <div class="bg-gradient-to-r from-[#1a132f] via-[#1f1638] to-[#2c1338] border border-purple-900/40 rounded-2xl p-6 shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="space-y-3 z-10 text-center md:text-left">
+                    <span class="bg-pink-600/30 text-pink-300 border border-pink-500/30 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider inline-block">
+                        <i class="fa-solid fa-bolt"></i> Cập Nhật 24/7
+                    </span>
+                    <h1 class="text-2xl md:text-3xl font-black text-white">Thế Giới Truyện Tranh Đỉnh Cao</h1>
+                    <p class="text-gray-300 text-sm max-w-xl leading-relaxed">Kho truyện tranh phong phú, chất lượng cao, không quảng cáo quấy rầy. Trải nghiệm đọc mượt mà trên mọi thiết bị.</p>
+                </div>
+                <div class="flex flex-wrap gap-3 z-10 justify-center">
+                    <button onclick="filterCategory('')" class="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2.5 rounded-xl border border-white/20 transition backdrop-blur">Tất Cả Truyện</button>
+                    <button onclick="filterCategory('Romance')" class="bg-accent hover:bg-accenthover text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg transition">Romance Hot</button>
+                </div>
+            </div>
+
+            <!-- Categories -->
+            <div class="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none" id="categoryPills">
+                <button onclick="filterCategory('')" class="category-btn active px-4 py-2 rounded-xl text-xs font-semibold bg-accent text-white whitespace-nowrap shadow transition">🔥 Tất Cả</button>
+                <button onclick="filterCategory('Romance')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Romance</button>
+                <button onclick="filterCategory('Action')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Action</button>
+                <button onclick="filterCategory('Fantasy')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Fantasy</button>
+                <button onclick="filterCategory('Ecchi')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Ecchi</button>
+                <button onclick="filterCategory('Manhua')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Manhua</button>
+                <button onclick="filterCategory('Isekai')" class="category-btn px-4 py-2 rounded-xl text-xs font-semibold bg-cardbg text-gray-300 hover:bg-gray-800 whitespace-nowrap border border-gray-800 transition">Isekai</button>
+            </div>
+
+            <!-- Grid Header -->
+            <div class="flex items-center justify-between border-b border-gray-800/80 pb-3">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-fire text-accent"></i> Truyện Tranh Mới Cập Nhật
+                </h2>
+            </div>
+
+            <!-- Manga Grid -->
+            <div id="mangaGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 md:gap-6">
+                <!-- Injected via JS -->
+            </div>
+        </div>
+
+        <!-- VIEW: RANKING (BXH) -->
+        <div id="view-ranking" class="space-y-6 hidden">
+            <div class="bg-cardbg border border-gray-800 rounded-2xl p-6 shadow-xl">
+                <h2 class="text-xl font-black text-white mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-trophy text-yellow-500"></i> Bảng Xếp Hạng Lượt Xem Hàng Đầu
+                </h2>
+                <div id="rankingList" class="space-y-3">
+                    <!-- Injected via JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: SUMMON (TRIỆU HỒI WAIFU) -->
+        <div id="view-summon" class="space-y-6 hidden">
+            <div class="bg-gradient-to-br from-purple-950 via-cardbg to-indigo-950 border border-purple-800/60 rounded-3xl p-8 shadow-2xl text-center max-w-xl mx-auto space-y-6">
+                <span class="bg-purple-600/30 text-purple-300 border border-purple-500/30 text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-widest inline-block">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Gacha Waifu Portal
+                </span>
+                <h2 class="text-3xl font-black text-white">Triệu Hồi Waifu Huyền Thoại</h2>
+                <p class="text-gray-300 text-sm">Nhấn nút bên dưới để triệu hồi ngẫu nhiên các waifu SSR, SR đồng hành cùng bạn!</p>
+                
+                <div id="summonResult" class="py-6 min-h-[220px] flex items-center justify-center">
+                    <div class="text-gray-500 text-sm italic">Chưa triệu hồi... Hãy thử vận may ngay!</div>
+                </div>
+
+                <button onclick="doSummon()" class="bg-gradient-to-r from-purple-600 via-pink-600 to-accent hover:opacity-95 text-white font-extrabold px-8 py-4 rounded-2xl shadow-xl transition transform active:scale-95 text-base flex items-center justify-center gap-3 mx-auto">
+                    <i class="fa-solid fa-star text-yellow-300"></i> Triệu Hồi Ngay (1 Lần)
+                </button>
+            </div>
+        </div>
+
+        <!-- VIEW: READER (ĐỌC TRUYỆN) -->
+        <div id="view-reader" class="space-y-6 hidden">
+            <div class="bg-cardbg border border-gray-800 rounded-2xl p-4 flex items-center justify-between sticky top-20 z-40 shadow-xl">
+                <button onclick="switchView('home')" class="bg-gray-800 hover:bg-gray-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition">
+                    <i class="fa-solid fa-arrow-left"></i> Trở Lại
+                </button>
+                <h3 id="readerTitle" class="font-bold text-sm md:text-base text-white truncate max-w-xs md:max-w-md">Tên Truyện - Chapter</h3>
+                <div class="flex gap-2">
+                    <button onclick="alert('Đã chuyển chương trước')" class="bg-gray-800 hover:bg-gray-700 text-white px-3 py-2 rounded-xl text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button onclick="alert('Đã chuyển chương sau')" class="bg-gray-800 hover:bg-gray-700 text-white px-3 py-2 rounded-xl text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+            </div>
+            <div id="readerImages" class="max-w-3xl mx-auto space-y-4 text-center">
+                <!-- Chapter images injected here -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal: Manga Detail -->
+    <div id="mangaModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-cardbg border border-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 relative shadow-2xl">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-xl bg-gray-800/80 hover:bg-accent w-10 h-10 rounded-full flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div id="modalContent" class="space-y-6">
+                <!-- Injected via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Upload Manga -->
+    <div id="uploadModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-cardbg border border-gray-800 rounded-2xl max-w-lg w-full p-6 relative shadow-2xl space-y-4">
+            <button onclick="closeUploadModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white text-xl bg-gray-800 w-10 h-10 rounded-full flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="text-xl font-black text-white flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up text-blue-400"></i> Đăng Truyện Mới</h3>
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs font-semibold text-gray-300">Tên truyện</label>
+                    <input type="text" id="uploadTitle" placeholder="Nhập tên truyện..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-white mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-gray-300">Tác giả</label>
+                    <input type="text" id="uploadAuthor" placeholder="Nhập tên tác giả..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-white mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-gray-300">Link ảnh bìa (URL)</label>
+                    <input type="text" id="uploadCover" placeholder="https://..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-white mt-1">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold text-gray-300">Mô tả</label>
+                    <textarea id="uploadDesc" rows="3" placeholder="Nội dung tóm tắt..." class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2 text-sm text-white mt-1"></textarea>
+                </div>
+                <button onclick="submitUpload()" class="w-full bg-accent hover:bg-accenthover text-white font-bold py-2.5 rounded-xl transition shadow-lg">Đăng Tải Ngay</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-[#12131c] border-t border-gray-800 mt-16 py-8 text-center text-sm text-gray-400">
+        <div class="max-w-7xl mx-auto px-4 space-y-4">
+            <div class="flex items-center justify-center space-x-2">
+                <div class="bg-gradient-to-r from-pink-600 to-purple-600 text-white font-black text-lg px-3 py-1 rounded-xl shadow">
+                    VINA<span class="text-pink-300">HENTAI</span>
+                </div>
+            </div>
+            <p class="max-w-md mx-auto text-xs text-gray-400 leading-relaxed">Trang web đọc truyện tranh giải trí hàng đầu. Mọi nội dung được tổng hợp từ internet.</p>
+            <p class="text-[11px] text-gray-600">© 2026 VinaHentai Pro. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- App Frontend Logic -->
+    <script>
+        let allManga = [];
+
+        async function switchView(viewName) {
+            ['home', 'ranking', 'summon', 'reader'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+            // Update nav active styles
+            ['home', 'ranking', 'summon'].forEach(v => {
+                const el = document.getElementById(`nav-${v}`);
+                if (el) {
+                    if (v === viewName) {
+                        el.classList.add('bg-accent', 'text-white', 'shadow-md');
+                        el.classList.remove('text-txtsecondary', 'hover:bg-gray-800/60');
+                    } else {
+                        el.classList.remove('bg-accent', 'text-white', 'shadow-md');
+                        el.classList.add('text-txtsecondary', 'hover:bg-gray-800/60');
+                    }
+                }
+            });
+
+            if (viewName === 'home') {
+                fetchManga();
+            } else if (viewName === 'ranking') {
+                loadRanking();
+            }
+        }
+
+        async function fetchManga(search = '', category = '') {
+            try {
+                let url = '/api/manga?';
+                if (search) url += `search=${encodeURIComponent(search)}&`;
+                if (category) url += `category=${encodeURIComponent(category)}`;
+                
+                const res = await fetch(url);
+                allManga = await res.json();
+                renderMangaGrid(allManga);
+            } catch (err) {
+                console.error("Error fetching manga:", err);
+            }
+        }
+
+        function renderMangaGrid(mangaList) {
+            const grid = document.getElementById('mangaGrid');
+            if (mangaList.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-16 text-gray-400"><i class="fa-solid fa-ghost text-5xl mb-3 text-pink-500/50"></i><p class="text-sm font-medium">Không tìm thấy truyện nào phù hợp!</p></div>`;
+                return;
+            }
+
+            grid.innerHTML = mangaList.map(manga => `
+                <div onclick="openMangaDetail(${manga.id})" class="bg-[#161722] border border-gray-800/80 rounded-xl overflow-hidden shadow-lg hover:border-accent hover:shadow-pink-500/10 transition duration-300 group cursor-pointer flex flex-col">
+                    <div class="relative aspect-[3/4] overflow-hidden bg-gray-900">
+                        <img src="${manga.cover}" alt="${manga.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                        <div class="absolute top-2 left-2 bg-black/75 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-1 rounded-md flex items-center gap-1 shadow">
+                            <i class="fa-solid fa-eye text-pink-400"></i> ${manga.views}
+                        </div>
+                        <div class="absolute top-2 right-2 bg-accent text-white text-[10px] font-bold px-2 py-1 rounded-md shadow">
+                            ★ ${manga.rating}
+                        </div>
+                        <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-2.5 text-xs text-pink-300 font-bold flex items-center justify-between">
+                            <span>${manga.latest_chapter}</span>
+                        </div>
+                    </div>
+                    <div class="p-3 flex flex-col flex-grow justify-between bg-[#161722]">
+                        <h3 class="font-bold text-xs md:text-sm text-gray-100 group-hover:text-accent transition line-clamp-2 leading-snug">${manga.title}</h3>
+                        <div class="text-[10px] text-gray-400 mt-2.5 flex justify-between items-center pt-2 border-t border-gray-800/60">
+                            <span>${manga.updated_at}</span>
+                            <span class="bg-gray-800/80 text-gray-300 px-2 py-0.5 rounded text-[10px] font-medium">${manga.categories[0] || 'Manga'}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function loadRanking() {
+            try {
+                const res = await fetch('/api/ranking');
+                const ranking = await res.json();
+                const list = document.getElementById('rankingList');
+                list.innerHTML = ranking.map((manga, idx) => `
+                    <div onclick="openMangaDetail(${manga.id})" class="bg-gray-900/80 border border-gray-800 hover:border-accent p-4 rounded-xl flex items-center justify-between cursor-pointer transition">
+                        <div class="flex items-center space-x-4">
+                            <span class="text-xl font-black w-8 text-center ${idx === 0 ? 'text-yellow-400' : idx === 1 ? 'text-gray-300' : idx === 2 ? 'text-amber-600' : 'text-gray-500'}">#${idx + 1}</span>
+                            <img src="${manga.cover}" class="w-12 h-16 object-cover rounded-lg border border-gray-700">
+                            <div>
+                                <h4 class="font-bold text-sm text-white hover:text-accent transition">${manga.title}</h4>
+                                <p class="text-xs text-gray-400 mt-1">Tác giả: ${manga.author} • Lượt xem: <strong class="text-pink-400">${manga.views}</strong></p>
+                            </div>
+                        </div>
+                        <span class="bg-accent/20 text-accent text-xs font-bold px-3 py-1.5 rounded-lg border border-accent/30">★ ${manga.rating}</span>
+                    </div>
+                `).join('');
+            } catch (err) {
+                console.error("Error loading ranking:", err);
+            }
+        }
+
+        async function doSummon() {
+            try {
+                const res = await fetch('/api/summon', {method: 'POST'});
+                const data = await res.json();
+                const waifu = data.waifu;
+                const resultDiv = document.getElementById('summonResult');
+                resultDiv.innerHTML = `
+                    <div class="space-y-3 animate-fade-in">
+                        <div class="relative inline-block">
+                            <img src="${waifu.img}" class="w-36 h-48 object-cover rounded-2xl shadow-2xl border-2 border-pink-500 mx-auto">
+                            <span class="absolute -top-2 -right-2 bg-yellow-500 text-black font-black text-xs px-2.5 py-1 rounded-full shadow">${waifu.rarity}</span>
+                        </div>
+                        <h4 class="font-extrabold text-lg text-white">${waifu.name}</h4>
+                        <p class="text-xs text-pink-300 font-semibold">🎉 Triệu hồi thành công waifu đồng hành!</p>
+                    </div>
+                `;
+            } catch (err) {
+                console.error("Error summoning:", err);
+            }
+        }
+
+        async function openMangaDetail(id) {
+            try {
+                const res = await fetch(`/api/manga/${id}`);
+                const manga = await res.json();
+                
+                const modalContent = document.getElementById('modalContent');
+                modalContent.innerHTML = `
+                    <div class="flex flex-col sm:flex-row gap-6">
+                        <img src="${manga.cover}" alt="${manga.title}" class="w-full sm:w-44 h-60 object-cover rounded-xl shadow-xl border border-gray-700/80">
+                        <div class="space-y-3 flex-grow">
+                            <h2 class="text-xl md:text-2xl font-black text-white leading-tight">${manga.title}</h2>
+                            <div class="flex flex-wrap gap-2">
+                                ${manga.categories.map(c => `<span class="bg-purple-950/60 text-purple-300 border border-purple-800/60 text-xs px-2.5 py-1 rounded-lg font-medium">${c}</span>`).join('')}
+                            </div>
+                            <div class="text-xs text-gray-300 space-y-1 bg-gray-900/50 p-3 rounded-xl border border-gray-800">
+                                <p><strong class="text-white">Tác giả:</strong> ${manga.author}</p>
+                                <p><strong class="text-white">Lượt xem:</strong> ${manga.views} • <strong class="text-white">Đánh giá:</strong> ★ ${manga.rating}</p>
+                                <p><strong class="text-white">Trạng thái:</strong> Đang tiến hành</p>
+                            </div>
+                            <p class="text-xs text-gray-400 leading-relaxed">${manga.description}</p>
+                        </div>
+                    </div>
+                    <div class="border-t border-gray-800 pt-4 mt-4">
+                        <h3 class="font-bold text-white mb-3 flex items-center gap-2"><i class="fa-solid fa-list-ul text-accent"></i> Danh Sách Chương</h3>
+                        <div class="space-y-2 max-h-48 overflow-y-auto pr-2">
+                            ${manga.chapters.map(ch => `
+                                <div onclick="openReader(${manga.id}, ${ch.id}, '${manga.title} - ${ch.title}')" class="bg-gray-900 hover:bg-accent/20 border border-gray-800 hover:border-accent p-3 rounded-xl flex justify-between items-center cursor-pointer transition">
+                                    <span class="text-xs md:text-sm font-semibold text-gray-200">${ch.title}</span>
+                                    <span class="text-[11px] text-pink-400 font-semibold bg-gray-800 px-2.5 py-1 rounded-lg">Đọc Ngay <i class="fa-solid fa-book-open ml-1"></i></span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                document.getElementById('mangaModal').classList.remove('hidden');
+            } catch (err) {
+                console.error("Error loading detail:", err);
+            }
+        }
+
+        async function openReader(mangaId, chapterId, titleText) {
+            closeModal();
+            switchView('reader');
+            document.getElementById('readerTitle').innerText = titleText;
+            
+            try {
+                const res = await fetch(`/api/manga/${mangaId}`);
+                const manga = await res.json();
+                const chapter = manga.chapters.find(c => c.id === chapterId) || manga.chapters[0];
+                
+                const container = document.getElementById('readerImages');
+                container.innerHTML = chapter.images.map(img => `
+                    <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden shadow-2xl p-2">
+                        <img src="${img}" class="w-full object-contain rounded-lg max-h-[85vh] mx-auto">
+                    </div>
+                `).join('') + `
+                <div class="py-8 text-center space-y-3">
+                    <p class="text-sm text-gray-400">Bạn đã đọc hết chương này!</p>
+                    <button onclick="switchView('home')" class="bg-accent text-white font-bold px-6 py-3 rounded-xl shadow-lg">Quay Về Trang Chủ</button>
+                </div>
+                `;
+            } catch (err) {
+                console.error("Error opening reader:", err);
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('mangaModal').classList.add('hidden');
+        }
+
+        function openUploadModal() {
+            document.getElementById('uploadModal').classList.remove('hidden');
+        }
+
+        function closeUploadModal() {
+            document.getElementById('uploadModal').classList.add('hidden');
+        }
+
+        async function submitUpload() {
+            const title = document.getElementById('uploadTitle').value;
+            const author = document.getElementById('uploadAuthor').value;
+            const cover = document.getElementById('uploadCover').value;
+            const description = document.getElementById('uploadDesc').value;
+
+            if (!title) {
+                alert('Vui lòng nhập tên truyện!');
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/upload', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({title, author, cover: cover || undefined, description})
+                });
+                const data = await res.json();
+                alert(data.message);
+                closeUploadModal();
+                switchView('home');
+            } catch (err) {
+                console.error("Error uploading:", err);
+            }
+        }
+
+        function handleRandomManga() {
+            if (allManga.length === 0) return;
+            const randomItem = allManga[Math.floor(Math.random() * allManga.length)];
+            openMangaDetail(randomItem.id);
+        }
+
+        function handleSearch() {
+            const query = document.getElementById('searchInput').value;
+            fetchManga(query);
+        }
+
+        function handleMobileSearch() {
+            const query = document.getElementById('mobileSearchInput').value;
+            fetchManga(query);
+        }
+
+        document.getElementById('searchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') handleSearch();
+        });
+
+        document.getElementById('mobileSearchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') handleMobileSearch();
+        });
+
+        function filterCategory(category) {
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.classList.remove('bg-accent', 'text-white', 'shadow');
+                btn.classList.add('bg-cardbg', 'text-gray-300', 'border', 'border-gray-800');
+            });
+            event.target.classList.remove('bg-cardbg', 'text-gray-300', 'border', 'border-gray-800');
+            event.target.classList.add('bg-accent', 'text-white', 'shadow');
+
+            fetchManga('', category);
+        }
+
+        // Initial load
+        fetchManga();
+    </script>
+</body>
+</html>

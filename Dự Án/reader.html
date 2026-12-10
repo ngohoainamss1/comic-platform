@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đọc Truyện — HentaiVietSub</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body {
+      background-color: #000;
+    }
+    .reader-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      background-color: rgba(15,15,15,0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 1000;
+      transition: transform 0.3s;
+    }
+    .reader-header.hidden {
+      transform: translateY(-100%);
+    }
+    .reader-container {
+      max-width: 860px;
+      margin: 80px auto 100px auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .reader-page {
+      width: 100%;
+      height: auto;
+      display: block;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.8);
+      background-color: #111;
+    }
+    .reader-footer-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      background-color: rgba(15,15,15,0.95);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 1000;
+      transition: transform 0.3s;
+    }
+    .reader-footer-nav.hidden {
+      transform: translateY(100%);
+    }
+    .select-chapter {
+      background-color: var(--bg-card);
+      padding: 8px 16px;
+      border-radius: var(--radius);
+      color: white;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <header class="reader-header" id="readerHeader">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <button class="icon-btn" onclick="history.back()" title="Quay lại">←</button>
+      <div>
+        <div id="readerMangaTitle" style="font-weight: 700; font-size: 0.95rem;">Đang tải...</div>
+        <div id="readerChapterTitle" style="font-size: 0.8rem; color: var(--text-muted);">Chapter 1</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="toggleUI" title="Ẩn/Hiện Menu">👁</button>
+    </div>
+  </header>
+
+  <div class="reader-container" id="readerContainer">
+    <!-- Pages injected by JS -->
+  </div>
+
+  <div class="reader-footer-nav" id="readerFooter">
+    <button class="btn-primary" id="prevChapterBtn">Chương Trước</button>
+    <select class="select-chapter" id="chapterSelect">
+      <!-- Options injected -->
+    </select>
+    <button class="btn-primary" id="nextChapterBtn">Chương Sau</button>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      const mangaId = params.get('manga') || 'manga-1';
+      const chapterId = params.get('ch') || 'ch-1';
+
+      const manga = mockMangaList.find(m => m.id === mangaId) || mockMangaList[0];
+      const chapter = manga.chapters.find(c => c.id === chapterId) || manga.chapters[0];
+
+      document.title = `${chapter.title} - ${manga.title} — HentaiVietSub`;
+
+      document.getElementById('readerMangaTitle').textContent = manga.title;
+      document.getElementById('readerChapterTitle').textContent = chapter.title;
+
+      // Add to History
+      Storage.addHistory(manga.id, chapter.id, chapter.title);
+
+      // Render Mock Reader Pages (5 vertical images)
+      const readerContainer = document.getElementById('readerContainer');
+      const samplePages = [
+        manga.banner,
+        manga.thumb,
+        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80",
+        "https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80",
+        "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=800&auto=format&fit=crop&q=80"
+      ];
+
+      readerContainer.innerHTML = samplePages.map((img, i) => `
+        <img src="${img}" alt="Page ${i+1}" class="reader-page" loading="lazy">
+      `).join('');
+
+      // Chapter Select options
+      const select = document.getElementById('chapterSelect');
+      select.innerHTML = manga.chapters.map(c => `
+        <option value="${c.id}" ${c.id === chapterId ? 'selected' : ''}>${c.title}</option>
+      `).join('');
+
+      select.addEventListener('change', (e) => {
+        window.location.href = `reader.html?manga=${manga.id}&ch=${e.target.value}`;
+      });
+
+      // Prev / Next chapter indices
+      const currentIndex = manga.chapters.findIndex(c => c.id === chapterId);
+      const prevBtn = document.getElementById('prevChapterBtn');
+      const nextBtn = document.getElementById('nextChapterBtn');
+
+      if (currentIndex > 0) {
+        prevBtn.onclick = () => window.location.href = `reader.html?manga=${manga.id}&ch=${manga.chapters[currentIndex - 1].id}`;
+      } else {
+        prevBtn.style.opacity = '0.5';
+        prevBtn.onclick = () => alert('Đây là chương đầu tiên.');
+      }
+
+      if (currentIndex < manga.chapters.length - 1) {
+        nextBtn.onclick = () => window.location.href = `reader.html?manga=${manga.id}&ch=${manga.chapters[currentIndex + 1].id}`;
+      } else {
+        nextBtn.style.opacity = '0.5';
+        nextBtn.onclick = () => alert('Đây là chương mới nhất.');
+      }
+
+      // Toggle UI on click or button
+      let uiVisible = true;
+      const header = document.getElementById('readerHeader');
+      const footer = document.getElementById('readerFooter');
+      const toggleBtn = document.getElementById('toggleUI');
+
+      const toggleBars = () => {
+        uiVisible = !uiVisible;
+        header.classList.toggle('hidden', !uiVisible);
+        footer.classList.toggle('hidden', !uiVisible);
+      };
+
+      toggleBtn.addEventListener('click', toggleBars);
+      document.addEventListener('click', (e) => {
+        if (e.target.tagName === 'IMG') toggleBars();
+      });
+    });
+  </script>
+</body>
+</html>
