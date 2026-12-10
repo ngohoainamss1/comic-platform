@@ -238,9 +238,58 @@ export function App() {
   const loadSettings = useCallback(async () => {
     const s = await fetchPublicSettings();
     setPublicSettings(s);
-    const titleBrand = s.site_name && s.site_name !== 'VinaReader' ? s.site_name : 'VinaHentai';
-    document.title = `${titleBrand} — Đọc Truyện Tranh Online Chất Lượng Cao`;
   }, []);
+
+  // Dynamic SEO meta tags & JSON-LD structured data
+  useEffect(() => {
+    let title = `${settings.site_name || 'VinaHentai'} — Đọc truyện tranh 18+ tiếng Việt miễn phí`;
+    let desc = 'Đọc truyện tranh hentai 18+ tiếng Việt miễn phí tại VinaHentai. Cập nhật mỗi ngày truyện tranh sex, hentai vietsub Nhật Bản và nhiều thể loại hấp dẫn.';
+    let jsonLd: any = null;
+
+    if (view === 'detail' && selectedComic) {
+      title = `${selectedComic.title} ${selectedComic.alt_titles ? `(${selectedComic.alt_titles})` : ''} | ${settings.site_name || 'VinaHentai'}`;
+      desc = selectedComic.description ? selectedComic.description.slice(0, 160) : title;
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Book',
+        'name': selectedComic.title,
+        'author': selectedComic.author || 'Unknown',
+        'description': desc,
+        'image': selectedComic.cover_url,
+        'genre': selectedComic.genres,
+        'url': window.location.href
+      };
+    } else if (view === 'reader' && readerData) {
+      title = `${readerData.chapter.comic_title} — Chap ${readerData.chapter.chapter_number} | ${settings.site_name || 'VinaHentai'}`;
+      desc = `Đọc ${readerData.chapter.comic_title} Chương ${readerData.chapter.chapter_number} tiếng Việt siêu nét.`;
+    } else if (view === 'browse') {
+      title = `Danh sách truyện tranh | ${settings.site_name || 'VinaHentai'}`;
+    } else if (view === 'ranking') {
+      title = `Bảng xếp hạng truyện tranh | ${settings.site_name || 'VinaHentai'}`;
+    }
+
+    document.title = title;
+    let metaDesc = document.querySelector('meta[name="description"]');
+    if (!metaDesc) {
+      metaDesc = document.createElement('meta');
+      metaDesc.setAttribute('name', 'description');
+      document.head.appendChild(metaDesc);
+    }
+    metaDesc.setAttribute('content', desc);
+
+    let scriptEl = document.getElementById('seo-json-ld');
+    if (jsonLd) {
+      if (!scriptEl) {
+        scriptEl = document.createElement('script');
+        scriptEl.id = 'seo-json-ld';
+        scriptEl.setAttribute('type', 'application/ld+json');
+        document.head.appendChild(scriptEl);
+      }
+      scriptEl.textContent = JSON.stringify(jsonLd);
+    } else if (scriptEl) {
+      scriptEl.remove();
+    }
+  }, [view, selectedComic, readerData, settings.site_name]);
 
   useEffect(() => {
     loadSettings();

@@ -687,3 +687,42 @@ apiRoutes.get('/spotlights', async (c) => {
     return c.json({ success: true, data: [] });
   }
 });
+
+apiRoutes.get('/sitemap.xml', async (c) => {
+  try {
+    const db = getDb(c.env);
+    await ensureSchemaMigrated(db);
+    const comicsRes = await db.execute('SELECT slug, updated_at FROM comics ORDER BY updated_at DESC LIMIT 2000');
+    const genresRes = await db.execute('SELECT slug FROM genres');
+
+    const origin = new URL(c.req.url).origin;
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
+    xml += `  <url>\n    <loc>${origin}/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n`;
+
+    for (const row of genresRes.rows) {
+      xml += `  <url>\n    <loc>${origin}/genres/${row.slug}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+    }
+
+    for (const row of comicsRes.rows) {
+      const slug = row.slug;
+      xml += `  <url>\n    <loc>${origin}/comic/${slug}</loc>\n    <lastmod>${String(row.updated_at || '').split(' ')[0] || new Date().toISOString().split('T')[0]}</lastmod>\n    <changefreq>hourly</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+    }
+
+    xml += `</urlset>`;
+    c.header('Content-Type', 'application/xml; charset=utf-8');
+    c.header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    return c.body(xml);
+  } catch {
+    return c.text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>', 200, {
+      'Content-Type': 'application/xml; charset=utf-8'
+    });
+  }
+});
+
+apiRoutes.get('/robots.txt', async (c) => {
+  const origin = new URL(c.req.url).origin;
+  const txt = `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
+  c.header('Content-Type', 'text/plain; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=86400');
+  return c.body(txt);
+});
