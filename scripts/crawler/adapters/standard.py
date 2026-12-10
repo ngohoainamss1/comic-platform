@@ -333,18 +333,21 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         status_text = status_el.get_text(strip=True).lower() if status_el else ""
         status = "completed" if ("hoàn thành" in status_text or "completed" in status_text) else "ongoing"
 
-        raw_genres = [
-            g.get_text(" ", strip=True)
-            for g in soup.select(
-                ".kind p.col-xs-8 a, .kind .col-xs-8 a, li.kind a, .kind a, "
-                ".genres a, .genres-content a, .genre-list a, .category a, .categories a, "
-                ".tags a, .tag-list a, .list01 a, .list-tag a, "
-                ".list-info a[href*='the-loai'], .detail-info a[href*='the-loai'], "
-                ".comic-info a[href*='the-loai'], a[href*='/the-loai'], "
-                "a[href*='/genre/'], a[href*='/genres/'], a[href*='/tag/'], a[href*='/category/']"
-            )
-            if g.get_text(" ", strip=True)
-        ]
+        genre_els = soup.select(
+            ".kind a, .genres a, .genre-list a, .category a, .categories a, "
+            ".list-info a[href*='the-loai'], .detail-info a[href*='the-loai'], "
+            ".comic-info a[href*='the-loai'], a[href*='/the-loai'], "
+            "a[href*='/genre/'], a[href*='/genres/']"
+        )
+        raw_genres = []
+        for g in genre_els:
+            href = (g.get("href") or "").lower()
+            if any(ex in href for ex in ("/tac-gia/", "/author/", "/dich-gia/", "/translator/", "/doujinshi/", "/characters/", "/character/")):
+                continue
+            txt = g.get_text(" ", strip=True)
+            if txt:
+                raw_genres.append(txt)
+
         if not raw_genres:
             for row in soup.select(".list-info li, .detail-info li, .info-item, tr, .meta-data"):
                 txt = re.sub(r"\s+", " ", row.get_text(" ", strip=True))
@@ -370,15 +373,10 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if not genres:
             print(f"[Cảnh báo thể loại] Không bóc tách được thể loại tại {comic_url}")
 
-        author = ""
-        author_el = soup.select_one(
-            ".author p.col-xs-8, .author .col-xs-8, .author-content, "
-            ".info-item .author, li.author p:last-child, "
-            ".detail-info a[href*='tac-gia'], a[href*='/tac-gia/'], a[href*='/author/'], "
-            "a[href*='/authors/']"
+        author_els = soup.select(
+            ".author a, .detail-info a[href*='tac-gia'], a[href*='/tac-gia/'], a[href*='/author/'], a[href*='/authors/']"
         )
-        if author_el:
-            author = re.sub(r"\s+", " ", author_el.get_text(" ", strip=True)).strip()
+        author = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in author_els if el.get_text(strip=True)))
         if not author:
             for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
                 txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
@@ -390,15 +388,10 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if author.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             author = ""
 
-        translator = ""
-        translator_el = soup.select_one(
-            ".translator p.col-xs-8, .translator .col-xs-8, .translator-content, "
-            ".info-item .translator, li.translator p:last-child, "
-            ".detail-info a[href*='dich-gia'], a[href*='/dich-gia/'], a[href*='/translator/'], "
-            "a[href*='/translators/']"
+        translator_els = soup.select(
+            ".translator a, .detail-info a[href*='dich-gia'], a[href*='/dich-gia/'], a[href*='/translator/'], a[href*='/translators/']"
         )
-        if translator_el:
-            translator = re.sub(r"\s+", " ", translator_el.get_text(" ", strip=True)).strip()
+        translator = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in translator_els if el.get_text(strip=True)))
         if not translator:
             for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
                 txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
@@ -410,10 +403,8 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if translator.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             translator = ""
 
-        doujinshi = ""
-        doujinshi_el = soup.select_one("a[href*='/doujinshi/'], .doujinshi a")
-        if doujinshi_el:
-            doujinshi = doujinshi_el.get_text(strip=True)
+        doujinshi_els = soup.select("a[href*='/doujinshi/'], .doujinshi a, .parody a")
+        doujinshi = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in doujinshi_els if el.get_text(strip=True)))
         if not doujinshi:
             for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row, div"):
                 txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
@@ -427,10 +418,8 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if doujinshi.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
             doujinshi = ""
 
-        characters = ""
         char_els = soup.select("a[href*='/characters/'], a[href*='/character/'], .characters a, .character a")
-        if char_els:
-            characters = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in char_els if el.get_text(strip=True)))
+        characters = ", ".join(dict.fromkeys(el.get_text(strip=True) for el in char_els if el.get_text(strip=True)))
         if not characters:
             for li in soup.select(".list-info li, .detail-info li, .info-item, tr, .row, div"):
                 txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
