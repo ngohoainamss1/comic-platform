@@ -82,6 +82,11 @@ export function parseRouteFromLocation(loc: Location = window.location): RouteSt
     };
   }
 
+  if (path.startsWith('/comic/')) {
+    const slug = decodeURIComponent(path.replace('/comic/', '').replace(/\/$/, ''));
+    return { view: 'detail', slug: slug || undefined };
+  }
+
   if (path.startsWith('/doujinshi/')) {
     const doujinshi = decodeURIComponent(path.replace('/doujinshi/', '').replace(/\/$/, ''));
     const pageStr = searchParams.get('page');
