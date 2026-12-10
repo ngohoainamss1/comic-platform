@@ -217,9 +217,13 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             if "oneshot" in low_text or "oneshot" in low_href:
                 num = 1.0
             else:
-                match = re.search(r"(?:chap(?:ter)?|chương|c)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
+                match = re.search(r"(?:chap(?:ter)?|chương|phần|part|tap|ep|c)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
                 if not match:
-                    match = re.search(r"(?:chuong|chapter|chap|c)[-_]?\s*(\d+(?:\.\d+)?)", href, re.IGNORECASE)
+                    match = re.search(r"(?:chuong|chapter|chap|phan|part|tap|ep|c)[-_]?\s*(\d+(?:\.\d+)?)", href, re.IGNORECASE)
+                if not match:
+                    match = re.search(r"(\d+(?:\.\d+)?)", text)
+                if not match:
+                    match = re.search(r"(\d+(?:\.\d+)?)", href)
                 if match:
                     num = float(match.group(1))
 
