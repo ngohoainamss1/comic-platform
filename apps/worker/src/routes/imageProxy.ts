@@ -134,6 +134,9 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
   responseHeaders.set('CDN-Cache-Control', 'max-age=31536000');
   responseHeaders.set('Access-Control-Allow-Origin', '*');
   responseHeaders.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  responseHeaders.set('X-Content-Type-Options', 'nosniff');
+  responseHeaders.set('X-Frame-Options', 'DENY');
+  responseHeaders.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   responseHeaders.set('X-Cache', 'MISS');
   responseHeaders.set('X-Origin-Source', sourceHeader);
 

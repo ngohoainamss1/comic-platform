@@ -94,6 +94,38 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const horizontalScrollRef = useRef<HTMLDivElement | null>(null);
   const verticalContainerRef = useRef<HTMLDivElement | null>(null);
+  const touchStartXRef = useRef<number>(0);
+  const touchEndXRef = useRef<number>(0);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.targetTouches[0].clientX;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    touchEndXRef.current = e.targetTouches[0].clientX;
+  };
+
+  const handleTouchEnd = () => {
+    if (readMode !== 'horizontal') return;
+    const diff = touchStartXRef.current - touchEndXRef.current;
+    const threshold = 50;
+    if (Math.abs(diff) > threshold) {
+      if (diff > 0) {
+        if (currentPageIdx < totalPages - 1) {
+          setCurrentPageIdx((p) => p + 1);
+        } else if (data.next_chapter) {
+          onTriggerAffiliate?.();
+          onOpenChapter(data.next_chapter!.id);
+        }
+      } else {
+        if (currentPageIdx > 0) {
+          setCurrentPageIdx((p) => p - 1);
+        } else if (data.prev_chapter) {
+          onOpenChapter(data.prev_chapter.id);
+        }
+      }
+    }
+  };
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Ảnh bị lỗi / không tải được');
@@ -521,6 +553,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <div
               ref={horizontalScrollRef}
               style={{ width: `${maxWidthPct}%` }}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
               className="w-full h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain rounded-xl bg-black/40 border border-white/5 flex flex-col items-center justify-center"
             >
               {currentPage && (
