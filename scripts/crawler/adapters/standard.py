@@ -139,7 +139,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         raise RuntimeError(f"GET thất bại ({url}): {last_err}")
 
     def fetch_latest_updates(self) -> list[ComicSummary]:
-        if "/truyen-tranh/" in self.feed_url:
+        if "/truyen-hentai/" in self.feed_url and not self.feed_url.endswith("/danh-sach") and not self.feed_url.endswith("/truyen-tranh") and not self.feed_url.endswith("/truyen-tranh/"):
             return [ComicSummary(title="", url=self.feed_url)]
 
         if self.feed_url.endswith(".xml") or "rss" in self.feed_url or "feed" in self.feed_url:

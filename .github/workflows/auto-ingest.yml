@@ -40,5 +40,10 @@ jobs:
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
         run: |
-          python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}"
+          COMIC_URL="${{ github.event.inputs.comic_url }}"
+          if [ -z "$COMIC_URL" ]; then
+            python -m scripts.crawler.sync_manager --comic-url "https://vinahentai.love/danh-sach"
+          else
+            python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL"
+          fi
           
