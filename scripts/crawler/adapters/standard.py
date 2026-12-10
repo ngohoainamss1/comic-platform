@@ -234,7 +234,12 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                     raw_title = span.get_text(strip=True) if span else text.split("\n")[0].strip()
                     if not raw_title or raw_title.lower() in ["đọc từ đầu", "đọc mới nhất"]:
                         raw_title = text.split("\n")[0].strip()
-                    cleaned_title = re.sub(r'\s*\d{1,3}(?:[.,]\d{3})+\b.*$', '', raw_title).strip()
+                    
+                    cleaned_title = re.sub(r'\s+\d{1,3}(?:[.,]\d{3})+\b.*$', '', raw_title)
+                    cleaned_title = re.sub(r'\s+\d+\s+(?:tháng|ngày|giờ|phút|tuần|năm|giây|views?|lượt xem).*$', '', cleaned_title, flags=re.IGNORECASE)
+                    cleaned_title = re.sub(rf'(?:chap(?:ter)?|chương|phần|part|tap|ep|c)\s*{num:g}\s+\d+$', f'Chapter {num:g}', cleaned_title, flags=re.IGNORECASE)
+                    cleaned_title = re.sub(r'\s+\d+$', '', cleaned_title).strip()
+                    
                     chap_title = cleaned_title or f"Chapter {num:g}"
                     chapters.append(ChapterInfo(chapter_number=num, title=chap_title, url=href))
 
