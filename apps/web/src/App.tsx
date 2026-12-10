@@ -183,6 +183,7 @@ export function App() {
   );
   const [statusFilter, setStatusFilter] = useState<string>(initRoute.status || 'all');
   const [authorFilter, setAuthorFilter] = useState<string>(initRoute.author || '');
+  const [translatorFilter, setTranslatorFilter] = useState<string>(initRoute.translator || '');
   const [characterFilter, setCharacterFilter] = useState<string>(initRoute.character || '');
   const [doujinshiFilter, setDoujinshiFilter] = useState<string>(initRoute.doujinshi || '');
   const [incGenres, setIncGenres] = useState<string[]>(initRoute.inc || []);
@@ -226,6 +227,7 @@ export function App() {
     if (newRoute.sort) setSort(newRoute.sort);
     if (newRoute.status) setStatusFilter(newRoute.status);
     if (newRoute.author !== undefined) setAuthorFilter(newRoute.author);
+    if (newRoute.translator !== undefined) setTranslatorFilter(newRoute.translator);
     if (newRoute.character !== undefined) setCharacterFilter(newRoute.character);
     if (newRoute.doujinshi !== undefined) setDoujinshiFilter(newRoute.doujinshi);
     if (newRoute.inc) setIncGenres(newRoute.inc);
@@ -417,7 +419,7 @@ export function App() {
       })
       .catch(() => setComics([]))
       .finally(() => setLoading(false));
-  }, [view, page, activeQuery, sort, statusFilter, authorFilter, characterFilter, doujinshiFilter, incGenres, excGenres]);
+  }, [view, page, activeQuery, sort, statusFilter, authorFilter, translatorFilter, characterFilter, doujinshiFilter, incGenres, excGenres]);
 
   const openComicDetail = async (slug: string) => {
     triggerSmartRedirect(spotlights, settings, slug);
@@ -715,6 +717,7 @@ export function App() {
                         sort,
                         status: statusFilter,
                         author: authorFilter,
+       translator: translatorFilter,
                         inc: incGenres,
                         exc: excGenres,
                         page: 1,
@@ -1416,6 +1419,8 @@ export function App() {
                       <>Tìm kiếm: "{activeQuery}"</>
                     ) : authorFilter ? (
                       <>Tác giả: {authorFilter}</>
+                    ) : translatorFilter ? (
+                      <>Dịch giả: {translatorFilter}</>
                     ) : characterFilter ? (
                       <>Nhân vật: {characterFilter}</>
                     ) : doujinshiFilter ? (
@@ -1427,12 +1432,13 @@ export function App() {
                     )}
                   </h2>
 
-                  {(activeQuery || authorFilter || characterFilter || doujinshiFilter || incGenres.length > 0 || excGenres.length > 0 || statusFilter !== 'all') && (
+                  {(activeQuery || authorFilter || translatorFilter || characterFilter || doujinshiFilter || incGenres.length > 0 || excGenres.length > 0 || statusFilter !== 'all') && (
                     <button
                       onClick={() => {
                         setActiveQuery('');
                         setSearchInput('');
                         setAuthorFilter('');
+                        setTranslatorFilter('');
                         setCharacterFilter('');
                         setDoujinshiFilter('');
                         setIncGenres([]);
@@ -1491,6 +1497,7 @@ export function App() {
                             sort,
                             status: val,
                             author: authorFilter,
+       translator: translatorFilter,
                             inc: incGenres,
                             exc: excGenres,
                             page: 1,
@@ -1634,6 +1641,7 @@ export function App() {
                         sort,
                         status: statusFilter,
                         author: authorFilter,
+       translator: translatorFilter,
                         inc: incGenres,
                         exc: excGenres,
                         page: nextP,
@@ -1659,6 +1667,7 @@ export function App() {
                         sort,
                         status: statusFilter,
                         author: authorFilter,
+       translator: translatorFilter,
                         inc: incGenres,
                         exc: excGenres,
                         page: nextP,
@@ -1964,8 +1973,32 @@ export function App() {
                       </div>
 
                       <div className="text-txt-secondary w-28 font-medium">Dịch giả:</div>
-                      <div className="text-txt-primary font-medium">
-                        {selectedComic.translator || 'Đang cập nhật'}
+                      <div className="flex flex-wrap gap-2 justify-self-start">
+                        {selectedComic.translator_obj ? (
+                          <button
+                            onClick={() => {
+                              const transSlug = selectedComic.translator_obj!.slug;
+                              setTranslatorFilter(transSlug);
+                              setAuthorFilter('');
+                              setPage(1);
+                              navigateTo({ view: 'browse', translator: transSlug, page: 1 });
+                            }}
+                            className="group inline-flex h-8 max-w-[260px] items-stretch overflow-hidden rounded-md border border-white/15 hover:border-lav-500 transition"
+                          >
+                            <span className="flex min-w-0 items-center bg-black/30 group-hover:bg-black/50 px-3 text-xs sm:text-sm font-medium text-txt-primary">
+                              {selectedComic.translator_obj.name}
+                            </span>
+                            {selectedComic.same_translator_comics && (
+                              <span className="flex items-center border-l border-white/15 bg-black/45 px-2.5 text-xs font-semibold text-txt-focus">
+                                {selectedComic.same_translator_comics.length + 1}
+                              </span>
+                            )}
+                          </button>
+                        ) : selectedComic.translator ? (
+                          <span className="text-txt-primary font-medium">{selectedComic.translator}</span>
+                        ) : (
+                          <span className="text-txt-primary font-medium">Đang cập nhật</span>
+                        )}
                       </div>
 
                       {selectedComic.doujinshi && (
@@ -2220,6 +2253,37 @@ export function App() {
                   </div>
                 )}
 
+                {/* CÙNG DỊCH GIẢ */}
+                {selectedComic.same_translator_comics && selectedComic.same_translator_comics.length > 0 && (
+                  <div className="mt-8 space-y-4">
+                    <h2 className="text-txt-primary text-lg sm:text-xl font-semibold uppercase flex items-center gap-2 border-l-4 border-lav-500 pl-3">
+                      CÙNG DỊCH GIẢ ({selectedComic.same_translator_comics.length})
+                    </h2>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                      {selectedComic.same_translator_comics.map((rel) => (
+                        <div
+                          key={rel.id}
+                          onClick={() => openComicDetail(rel.slug)}
+                          className="cursor-pointer group rounded-lg bg-bgc-layer1 border border-bd-default hover:border-lav-500 overflow-hidden transition flex flex-col"
+                        >
+                          <div className="aspect-[2/3] overflow-hidden bg-bgc-layer2">
+                            <img
+                              src={resolveAssetUrl(rel.cover_url)}
+                              alt={rel.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition"
+                            />
+                          </div>
+                          <div className="p-2">
+                            <p className="text-xs font-semibold text-txt-primary line-clamp-2 group-hover:text-lav-400">
+                              {rel.title}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 
                 {/* CÓ THỂ BẠN SẼ THÍCH */}
                 <div className="mt-8 space-y-4">
@@ -2436,6 +2500,7 @@ export function App() {
                     sort,
                     status: statusFilter,
                     author: authorFilter,
+       translator: translatorFilter,
                     inc: incGenres,
                     exc: excGenres,
                     page: 1,

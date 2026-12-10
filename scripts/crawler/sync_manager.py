@@ -607,6 +607,18 @@ def sync_author(db_state: dict, author_name: str) -> int | None:
     return int(row[0][0]) if row else None
 
 
+def sync_translator(db_state: dict, translator_name: str) -> int | None:
+    clean_name = re.sub(r"\s+", " ", (translator_name or "")).strip()
+    if not clean_name or clean_name.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "-"}:
+        return None
+    t_slug = normalize_vn_slug(clean_name)
+    if not t_slug:
+        return None
+    db_exec(db_state, "INSERT OR IGNORE INTO translators (slug, name) VALUES (?, ?)", [t_slug, clean_name])
+    row = db_exec(db_state, "SELECT id FROM translators WHERE slug = ? LIMIT 1", [t_slug]).rows
+    return int(row[0][0]) if row else None
+
+
 GENRE_ALIAS_MAP: dict[str, tuple[str, str]] = {
     "action": ("hanh-dong", "Hành Động"),
     "adventure": ("phieu-luu", "Phiêu Lưu"),
@@ -689,13 +701,14 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
     slug = normalize_vn_slug(detail.title)
     author_id = sync_author(db_state, getattr(detail, "author", ""))
     translator = getattr(detail, "translator", "")
+    translator_id = sync_translator(db_state, translator)
     doujinshi = getattr(detail, "doujinshi", "")
     characters = getattr(detail, "characters", "")
     likes_count = getattr(detail, "likes_count", 0)
 
     existing = db_exec(
         db_state,
-        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator, doujinshi, characters, likes_count FROM comics WHERE slug = ? LIMIT 1",
+        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator_id, translator, doujinshi, characters, likes_count FROM comics WHERE slug = ? LIMIT 1",
         [slug],
     )
     if existing.rows:
@@ -705,9 +718,10 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         old_desc = str(existing.rows[0][3] or "")
         old_alt = str(existing.rows[0][4] or "")
         old_author_id = existing.rows[0][5]
-        old_translator = str(existing.rows[0][6] or "")
-        old_doujinshi = str(existing.rows[0][7] or "")
-        old_characters = str(existing.rows[0][8] or "")
+        old_translator_id = existing.rows[0][6]
+        old_translator = str(existing.rows[0][7] or "")
+        old_doujinshi = str(existing.rows[0][8] or "")
+        old_characters = str(existing.rows[0][9] or "")
 
         updates = []
         params = []
@@ -728,6 +742,9 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         if author_id is not None and not old_author_id:
             updates.append("author_id = ?")
             params.append(author_id)
+        if translator_id is not None and not old_translator_id:
+            updates.append("translator_id = ?")
+            params.append(translator_id)
         if translator and not old_translator:
             updates.append("translator = ?")
             params.append(translator)
@@ -751,8 +768,8 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
     tg_id, gh_path = _upload_cover(detail, slug, page_url)
     db_exec(
         db_state,
-        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator, doujinshi, characters, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator, doujinshi, characters, likes_count],
+        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator_id, translator, doujinshi, characters, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator_id, translator, doujinshi, characters, likes_count],
     )
     comic_id = int(db_exec(db_state, "SELECT id FROM comics WHERE slug = ? LIMIT 1", [slug]).rows[0][0])
     sync_comic_genres(db_state, comic_id, detail.genres)

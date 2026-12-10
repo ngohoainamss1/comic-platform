@@ -12,6 +12,7 @@ export interface RouteState {
   sort?: string;
   status?: string;
   author?: string;
+  translator?: string;
   character?: string;
   doujinshi?: string;
   inc?: string[];
@@ -57,6 +58,17 @@ export function parseRouteFromLocation(loc: Location = window.location): RouteSt
 
   if (path.startsWith('/profile')) {
     return { view: 'profile' };
+  }
+
+  if (path.startsWith('/translators/')) {
+    const translator = decodeURIComponent(path.replace('/translators/', '').replace(/\/$/, ''));
+    const pageStr = searchParams.get('page');
+    const page = pageStr ? Number(pageStr) : undefined;
+    return {
+      view: 'browse',
+      translator,
+      page: Number.isFinite(page) && page! > 1 ? page : undefined,
+    };
   }
 
   if (path.startsWith('/characters/')) {
@@ -156,6 +168,7 @@ export function buildUrlFromRoute(route: RouteState): string {
     case 'browse': {
       if (route.character) return `/characters/${encodeURIComponent(route.character)}`;
       if (route.doujinshi) return `/doujinshi/${encodeURIComponent(route.doujinshi)}`;
+      if (route.translator) return `/translators/${encodeURIComponent(route.translator)}`;
       if (route.q) params.set('q', route.q);
       if (route.sort && route.sort !== 'latest') params.set('sort', route.sort);
       if (route.status && route.status !== 'all') params.set('status', route.status);

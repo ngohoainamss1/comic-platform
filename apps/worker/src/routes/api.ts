@@ -91,6 +91,7 @@ apiRoutes.get('/comics', async (c) => {
     const sort = c.req.query('sort') || 'latest';
     const status = c.req.query('status') || 'all';
     const authorSlug = (c.req.query('author') || '').trim();
+    const translatorSlug = (c.req.query('translator') || '').trim();
     const character = (c.req.query('character') || '').trim();
     const doujinshi = (c.req.query('doujinshi') || '').trim();
     const featured = c.req.query('featured') || '';
@@ -118,6 +119,10 @@ apiRoutes.get('/comics', async (c) => {
     if (authorSlug) {
       conditions.push('EXISTS (SELECT 1 FROM authors a WHERE a.id = c.author_id AND a.slug = ?)');
       args.push(authorSlug);
+    }
+    if (translatorSlug) {
+      conditions.push('EXISTS (SELECT 1 FROM translators t WHERE t.id = c.translator_id AND t.slug = ?)');
+      args.push(translatorSlug);
     }
     if (character) {
       conditions.push('c.characters LIKE ?');
@@ -301,6 +306,53 @@ apiRoutes.get('/comics/:slug', async (c) => {
       }
     }
 
+    let translatorObj: { id: number; slug: string; name: string } | null = null;
+    let sameTranslatorComics: Record<string, unknown>[] = [];
+    const translatorId = comic.translator_id !== null && comic.translator_id !== undefined ? Number(comic.translator_id) : null;
+    if (translatorId && Number.isFinite(translatorId)) {
+      try {
+        const [tRes, trelRes] = await Promise.all([
+          db.execute({ sql: 'SELECT id, slug, name FROM translators WHERE id = ? LIMIT 1', args: [translatorId] }),
+          db.execute({
+            sql: `SELECT c.id, c.slug, c.title, c.cover_file_id, c.cover_gh_path, c.status,
+                         c.views_day, c.views_week, c.views_month, c.views_total, c.rating_avg, c.updated_at,
+                         (SELECT MAX(ch.chapter_number) FROM chapters ch WHERE ch.comic_id = c.id) AS latest_chapter,
+               (SELECT ch.id FROM chapters ch WHERE ch.comic_id = c.id ORDER BY ch.chapter_number DESC LIMIT 1) AS latest_chapter_id
+                  FROM comics c WHERE c.translator_id = ? AND c.id != ? AND COALESCE(c.is_hidden, 0) = 0
+                  ORDER BY c.updated_at DESC LIMIT 8`,
+            args: [translatorId, comicId],
+          }),
+        ]);
+        if (tRes.rows.length > 0) {
+          translatorObj = { id: Number(tRes.rows[0].id), slug: String(tRes.rows[0].slug), name: String(tRes.rows[0].name) };
+        }
+        sameTranslatorComics = await Promise.all(
+          trelRes.rows.map(async (row) => {
+            const rf = String(row.cover_file_id || '');
+            const rg = String(row.cover_gh_path || '');
+            return {
+              id: Number(row.id),
+              slug: String(row.slug),
+              title: String(row.title),
+              cover_url: await resolveCoverUrl(db, c.env, Number(row.id), rf, rg, ttl),
+              status: String(row.status),
+              views_day: Number(row.views_day || 0),
+              views_week: Number(row.views_week || 0),
+              views_month: Number(row.views_month || 0),
+              views_total: Number(row.views_total || 0),
+              rating_avg: Number(row.rating_avg || 5.0),
+              latest_chapter: row.latest_chapter !== null ? Number(row.latest_chapter) : null,
+              latest_chapter_id: row.latest_chapter_id !== null && row.latest_chapter_id !== undefined ? Number(row.latest_chapter_id) : null,
+              updated_at: String(row.updated_at),
+            };
+          })
+        );
+      } catch {
+        translatorObj = null;
+        sameTranslatorComics = [];
+      }
+    }
+
     c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
     return c.json({
       success: true,
@@ -322,6 +374,8 @@ apiRoutes.get('/comics/:slug', async (c) => {
         updated_at: String(comic.updated_at),
         author: authorObj,
         same_author_comics: sameAuthorComics,
+        translator_obj: translatorObj,
+        same_translator_comics: sameTranslatorComics,
         genres: genresRes.rows,
         chapters: chaptersRes.rows,
       },
@@ -583,15 +637,15 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
     } else if (category === 'translator') {
       const transRes = await db.execute({
         sql: `
-          SELECT TRIM(translator) AS name,
-                 COALESCE(SUM(${viewCol}), 0) AS total_views,
-                 COALESCE(SUM(likes_count), 0) AS total_likes,
-                 COUNT(*) AS comic_count,
-                 (SELECT c2.cover_file_id FROM comics c2 WHERE TRIM(c2.translator) = TRIM(comics.translator) ORDER BY c2.${viewCol} DESC LIMIT 1) AS cover_file_id,
-                 (SELECT c2.cover_gh_path FROM comics c2 WHERE TRIM(c2.translator) = TRIM(comics.translator) ORDER BY c2.${viewCol} DESC LIMIT 1) AS cover_gh_path
-          FROM comics
-          WHERE TRIM(COALESCE(translator, '')) != '' AND COALESCE(is_hidden, 0) = 0
-          GROUP BY TRIM(translator)
+          SELECT t.id, t.slug, t.name,
+                 COALESCE(SUM(c.${viewCol}), 0) AS total_views,
+                 COALESCE(SUM(c.likes_count), 0) AS total_likes,
+                 COUNT(c.id) AS comic_count,
+                 (SELECT c2.cover_file_id FROM comics c2 WHERE c2.translator_id = t.id ORDER BY c2.${viewCol} DESC LIMIT 1) AS cover_file_id,
+                 (SELECT c2.cover_gh_path FROM comics c2 WHERE c2.translator_id = t.id ORDER BY c2.${viewCol} DESC LIMIT 1) AS cover_gh_path
+          FROM translators t
+          JOIN comics c ON c.translator_id = t.id AND COALESCE(c.is_hidden, 0) = 0
+          GROUP BY t.id
           ORDER BY total_views DESC, total_likes DESC
           LIMIT ? OFFSET ?
         `,
@@ -602,11 +656,10 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
         transRes.rows.map(async (row) => {
           const cf = String(row.cover_file_id || '');
           const cg = String(row.cover_gh_path || '');
-          const name = String(row.name);
           return {
-            id: name,
-            slug: name,
-            name: name,
+            id: Number(row.id),
+            slug: String(row.slug),
+            name: String(row.name),
             views: Number(row.total_views || 0),
             likes_count: Number(row.total_likes || 0),
             comic_count: Number(row.comic_count || 0),

@@ -114,19 +114,26 @@ export async function ensureSchemaMigrated(db: Client): Promise<void> {
         description TEXT DEFAULT '',
         comic_count INTEGER DEFAULT 0
       )`,
+      `CREATE TABLE IF NOT EXISTS translators (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL
+      )`,
       `CREATE INDEX IF NOT EXISTS idx_comments_chapter ON comments(comic_id, chapter_id, parent_id, created_at DESC)`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_smart_redirect_enabled', '1')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_cooldown_hours', '6')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_daily_cap', '2')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_trigger_chance', '40')`,
       `ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''`,
-      `ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''`
+      `ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''`,
+      `ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL`
     ];
 
     statements.push(`CREATE INDEX IF NOT EXISTS idx_spotlight_campaigns_active 
         ON spotlight_campaigns(is_active, placement, priority DESC);
       CREATE INDEX IF NOT EXISTS idx_spotlight_clicks_campaign_date 
-        ON spotlight_clicks(campaign_id, created_at DESC);`);
+        ON spotlight_clicks(campaign_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_comics_translator ON comics(translator_id);`);
     await db.batch(statements, 'write');
     migrated = true;
   } catch (err) {

@@ -91,6 +91,8 @@ export interface ComicDetail extends ComicSummary {
   description: string;
   rating_count: number;
   translator?: string;
+  translator_obj?: AuthorItem | null;
+  same_translator_comics?: ComicSummary[];
   doujinshi?: string;
   characters?: string;
   likes_count?: number;
@@ -163,6 +165,7 @@ export interface FetchComicsParams {
   sort?: string;
   status?: string;
   author?: string;
+  translator?: string;
   character?: string;
   doujinshi?: string;
   featured?: string;
@@ -329,6 +332,7 @@ export async function fetchComics(params: FetchComicsParams = {}): Promise<{ ite
   if (params.sort) sp.set('sort', params.sort);
   if (params.status && params.status !== 'all') sp.set('status', params.status);
   if (params.author) sp.set('author', params.author);
+  if (params.translator) sp.set('translator', params.translator);
   if (params.character) sp.set('character', params.character);
   if (params.doujinshi) sp.set('doujinshi', params.doujinshi);
   if (params.featured) sp.set('featured', params.featured);

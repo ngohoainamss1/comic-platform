@@ -4,6 +4,12 @@ CREATE TABLE IF NOT EXISTS authors (
     name TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS translators (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS comics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     slug TEXT NOT NULL UNIQUE,
@@ -14,6 +20,7 @@ CREATE TABLE IF NOT EXISTS comics (
     cover_gh_path TEXT DEFAULT '',
     status TEXT DEFAULT 'ongoing',
     author_id INTEGER DEFAULT NULL,
+    translator_id INTEGER DEFAULT NULL,
     translator TEXT DEFAULT '',
     doujinshi TEXT DEFAULT '',
     characters TEXT DEFAULT '',
