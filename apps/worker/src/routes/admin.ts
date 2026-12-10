@@ -117,10 +117,10 @@ adminRoutes.get('/comics', async (c) => {
       sql: `
         SELECT c.id, c.slug, c.title, c.alt_titles, c.description, c.cover_file_id, c.cover_gh_path,
                c.status, COALESCE(c.is_featured, 0) AS is_featured, COALESCE(c.is_hidden, 0) AS is_hidden,
-               c.views_total, c.rating_avg, c.updated_at, a.name AS author_name,
+               c.views_total, c.rating_avg, c.updated_at, a.name AS author_name, t.name AS translator_name,
                (SELECT COUNT(*) FROM chapters ch WHERE ch.comic_id = c.id) AS chapter_count,
                (SELECT GROUP_CONCAT(cg.genre_id) FROM comic_genres cg WHERE cg.comic_id = c.id) AS genre_ids
-        FROM comics c LEFT JOIN authors a ON a.id = c.author_id
+        FROM comics c LEFT JOIN authors a ON a.id = c.author_id LEFT JOIN translators t ON t.id = c.translator_id
         WHERE ${whereClause} ORDER BY c.updated_at DESC LIMIT ? OFFSET ?
       `,
       args: [...args, limit, offset],
@@ -138,6 +138,7 @@ adminRoutes.get('/comics', async (c) => {
           status: String(row.status), is_featured: Number(row.is_featured || 0), is_hidden: Number(row.is_hidden || 0),
           views_total: Number(row.views_total || 0), rating_avg: Number(row.rating_avg || 5),
           updated_at: String(row.updated_at), author_name: String(row.author_name || ''),
+          translator_name: String(row.translator_name || ''),
           chapter_count: Number(row.chapter_count || 0),
           genre_ids: gRaw ? gRaw.split(',').map((n) => Number(n)).filter(Number.isFinite) : [],
         };
@@ -154,7 +155,7 @@ adminRoutes.patch('/comics/:id', async (c) => {
     const comicId = Number(c.req.param('id'));
     const body = (await c.req.json().catch(() => ({}))) as {
       title?: string; alt_titles?: string; description?: string; status?: string;
-      is_featured?: number; is_hidden?: number; author_name?: string; genre_ids?: number[];
+      is_featured?: number; is_hidden?: number; author_name?: string; translator_name?: string; genre_ids?: number[];
       doujinshi?: string; characters?: string;
     };
     const db = getDb(c.env);
@@ -178,6 +179,18 @@ adminRoutes.patch('/comics/:id', async (c) => {
           await db.execute({ sql: 'INSERT OR IGNORE INTO authors (slug, name) VALUES (?, ?)', args: [aSlug, cleanAuthor] });
           const aRes = await db.execute({ sql: 'SELECT id FROM authors WHERE slug = ? LIMIT 1', args: [aSlug] });
           if (aRes.rows.length > 0) { sets.push('author_id = ?'); args.push(Number(aRes.rows[0].id)); }
+        }
+      }
+    }
+    if (typeof body.translator_name === 'string') {
+      const cleanTrans = body.translator_name.trim();
+      if (!cleanTrans) sets.push('translator_id = NULL');
+      else {
+        const tSlug = toVnSlug(cleanTrans);
+        if (tSlug) {
+          await db.execute({ sql: 'INSERT OR IGNORE INTO translators (slug, name) VALUES (?, ?)', args: [tSlug, cleanTrans] });
+          const tRes = await db.execute({ sql: 'SELECT id FROM translators WHERE slug = ? LIMIT 1', args: [tSlug] });
+          if (tRes.rows.length > 0) { sets.push('translator_id = ?'); args.push(Number(tRes.rows[0].id)); }
         }
       }
     }

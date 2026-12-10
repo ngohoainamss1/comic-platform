@@ -1275,16 +1275,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
                   />
                 </div>
                 <div>
-                  <label className="text-zinc-400 font-bold block mb-1">Trạng thái</label>
-                  <select
-                    value={editingComic.status}
-                    onChange={(e) => setEditingComic({ ...editingComic, status: e.target.value })}
+                  <label className="text-zinc-400 font-bold block mb-1">Dịch giả</label>
+                  <input
+                    value={editingComic.translator_name || ''}
+                    onChange={(e) => setEditingComic({ ...editingComic, translator_name: e.target.value })}
                     className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-2 text-white"
-                  >
-                    <option value="ongoing">Đang tiến hành</option>
-                    <option value="completed">Hoàn thành</option>
-                  </select>
+                  />
                 </div>
+              </div>
+              <div>
+                <label className="text-zinc-400 font-bold block mb-1">Trạng thái</label>
+                <select
+                  value={editingComic.status}
+                  onChange={(e) => setEditingComic({ ...editingComic, status: e.target.value })}
+                  className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-2 text-white"
+                >
+                  <option value="ongoing">Đang tiến hành</option>
+                  <option value="completed">Hoàn thành</option>
+                </select>
               </div>
               <div>
                 <label className="text-zinc-400 font-bold block mb-1">Mô tả</label>
@@ -1338,6 +1346,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
                       description: editingComic.description,
                       status: editingComic.status,
                       author_name: editingComic.author_name,
+                      translator_name: editingComic.translator_name,
                       genre_ids: editingComic.genre_ids,
                     });
                     showToast(res.message);

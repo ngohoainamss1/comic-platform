@@ -207,6 +207,7 @@ export interface AdminComicRow {
   rating_avg: number;
   updated_at: string;
   author_name: string;
+  translator_name: string;
   chapter_count: number;
   genre_ids: number[];
 }
