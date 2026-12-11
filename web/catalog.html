@@ -61,9 +61,25 @@
         <div class="catalog-layout">
           <aside class="genre-list" id="genreList"></aside>
           <div>
-            <div class="result-bar">
-              <span id="resultCount"></span>
-              <button class="text-button" id="clearFilters">Xóa bộ lọc</button>
+            <div class="catalog-controls">
+              <div class="catalog-controls__group">
+                <span id="resultCount"></span>
+              </div>
+              <div class="catalog-controls__group">
+                <select id="statusFilter" class="sort-select" aria-label="Lọc trạng thái">
+                  <option value="">Tất cả trạng thái</option>
+                  <option value="ongoing">Đang ra</option>
+                  <option value="completed">Hoàn thành</option>
+                  <option value="hiatus">Tạm ngưng</option>
+                </select>
+                <select id="sortSelect" class="sort-select" aria-label="Sắp xếp truyện">
+                  <option value="latest">Mới nhất</option>
+                  <option value="updated">Mới cập nhật</option>
+                  <option value="popular">Đọc nhiều nhất</option>
+                  <option value="title">Tên A → Z</option>
+                </select>
+                <button class="text-button" id="clearFilters">Xóa bộ lọc</button>
+              </div>
             </div>
             <div class="story-grid" id="catalogGrid"></div>
           </div>

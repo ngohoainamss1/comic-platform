@@ -3,164 +3,288 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Nebula Comics — Hệ thống Quản trị Truyện Chuyên Nghiệp (CMS)</title>
+    <title>Nebula Comics — Hệ thống Quản trị Truyện (CMS)</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="extras.css" />
     <style>
-      body { background: #070916; color: #f5f3ff; font-family: Inter, sans-serif; margin: 0; }
-      .wrap { max-width: 1320px; margin: 0 auto; padding: 24px; }
-      .admin-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #262f52; padding-bottom: 20px; margin-bottom: 24px; }
-      .admin-header h1 { margin: 0; font-size: 1.8rem; color: #f071e6; }
-      .grid { display: grid; grid-template-columns: 260px 1fr; gap: 24px; }
-      .menu { background: #101328; border: 1px solid #262f52; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; height: fit-content; }
-      .menu button { width: 100%; padding: 13px 16px; border: 0; border-radius: 10px; background: transparent; color: #98a1b8; text-align: left; font: inherit; font-weight: 700; cursor: pointer; transition: all .15s; }
+      body { background: #070916; color: #f5f3ff; font-family: Inter, system-ui, sans-serif; margin: 0; }
+      .wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 60px; }
+      .admin-header {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+        border-bottom: 1px solid #262f52; padding-bottom: 18px; margin-bottom: 24px;
+      }
+      .admin-header h1 { margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.75rem); color: #f071e6; }
+      .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+      .conn-pill {
+        display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+        border-radius: 99px; font-size: 0.78rem; font-weight: 700;
+        border: 1px solid #262f52; background: #101328; color: #98a1b8;
+      }
+      .conn-pill.is-live { border-color: #10b98155; background: #10b98118; color: #34d399; }
+      .conn-pill.is-local { border-color: #f59e0b55; background: #f59e0b18; color: #fbbf24; }
+      .grid { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start; }
+      .menu {
+        background: #101328; border: 1px solid #262f52; border-radius: 14px; padding: 14px;
+        display: flex; flex-direction: column; gap: 6px; position: sticky; top: 20px;
+      }
+      .menu button {
+        width: 100%; padding: 12px 14px; border: 0; border-radius: 10px; background: transparent;
+        color: #98a1b8; text-align: left; font: inherit; font-weight: 650; font-size: 0.92rem;
+        cursor: pointer; transition: all .15s; display: flex; align-items: center; justify-content: space-between;
+      }
       .menu button:hover, .menu button.active { background: #f071e626; color: #fff; }
-      .panel { background: #101328; border: 1px solid #262f52; border-radius: 14px; padding: 28px; display: none; }
+      .menu-badge {
+        background: #ef4444; color: #fff; font-size: 0.72rem; font-weight: 800;
+        padding: 2px 7px; border-radius: 99px;
+      }
+      .panel { background: #101328; border: 1px solid #262f52; border-radius: 14px; padding: 26px; display: none; min-width: 0; }
       .panel.active { display: block; }
-      .card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
-      .stat-box { background: #191e38; border: 1px solid #262f52; border-radius: 12px; padding: 18px; text-align: center; }
-      .stat-box h3 { margin: 0 0 6px; color: #98a1b8; font-size: 0.85rem; }
-      .stat-box p { margin: 0; font-size: 1.8rem; font-weight: 800; color: #f071e6; }
+      .panel-head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+      .panel-head-row h2 { margin: 0; }
+      .card-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+      .stat-box { background: #191e38; border: 1px solid #262f52; border-radius: 12px; padding: 18px; }
+      .stat-box h3 { margin: 0 0 6px; color: #98a1b8; font-size: 0.82rem; font-weight: 600; }
+      .stat-box p { margin: 0; font-size: 1.75rem; font-weight: 800; color: #f071e6; }
       .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
       .form-group { margin-bottom: 16px; }
       .form-group.full { grid-column: span 2; }
-      .form-group label { display: block; margin-bottom: 6px; font-weight: 600; color: #98a1b8; font-size: 0.9rem; }
-      .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 11px 14px; border: 1px solid #262f52; border-radius: 10px; background: #191e38; color: #fff; font: inherit; box-sizing: border-box; outline: none; }
-      .form-group input:focus, .form-group textarea:focus { border-color: #f071e6; }
-      .btn { padding: 11px 18px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #8b5cf6, #f071e6); color: #fff; font: inherit; font-weight: 750; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
-      .btn:hover { filter: brightness(1.1); }
-      .btn-ghost { background: #ffffff10; border: 1px solid #262f52; }
+      .form-group label { display: block; margin-bottom: 6px; font-weight: 600; color: #98a1b8; font-size: 0.88rem; }
+      .form-group input, .form-group textarea, .form-group select {
+        width: 100%; padding: 10px 13px; border: 1px solid #262f52; border-radius: 10px;
+        background: #191e38; color: #fff; font: inherit; font-size: 0.92rem; box-sizing: border-box; outline: none;
+      }
+      .form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: #f071e6; }
+      .btn {
+        padding: 10px 16px; border: 0; border-radius: 10px;
+        background: linear-gradient(135deg, #8b5cf6, #f071e6); color: #fff;
+        font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+      }
+      .btn:hover { filter: brightness(1.08); }
+      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn-ghost { background: #ffffff10; border: 1px solid #262f52; color: #e2e6f3; }
       .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
-      .admin-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 0.9rem; }
-      .admin-table th, .admin-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #262f52; }
-      .admin-table th { color: #98a1b8; font-weight: 700; background: #191e38; }
-      .badge { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; margin-right: 4px; }
+      .btn-sm { padding: 5px 10px; font-size: 0.78rem; border-radius: 8px; }
+      .table-wrap { overflow-x: auto; }
+      .admin-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.88rem; }
+      .admin-table th, .admin-table td { padding: 12px 12px; text-align: left; border-bottom: 1px solid #262f52; vertical-align: middle; }
+      .admin-table th { color: #98a1b8; font-weight: 700; background: #191e38; white-space: nowrap; }
+      .badge { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 0.74rem; font-weight: 700; margin-right: 4px; margin-bottom: 2px; }
       .badge-success { background: #10b98126; color: #34d399; border: 1px solid #10b98144; }
+      .badge-warn { background: #f59e0b26; color: #fbbf24; border: 1px solid #f59e0b44; }
+      .badge-danger { background: #ef444426; color: #fca5a5; border: 1px solid #ef444444; }
       .badge-tag { background: #8b5cf626; color: #d8b3ff; border: 1px solid #8b5cf644; }
-      .log-box { margin-top: 16px; padding: 16px; background: #070916; border: 1px solid #262f52; border-radius: 10px; font-family: monospace; color: #38bdf8; white-space: pre-wrap; font-size: 0.88rem; max-height: 250px; overflow-y: auto; }
-      .modal { display: none; position: fixed; inset: 0; background: #000000a8; backdrop-filter: blur(6px); z-index: 100; place-items: center; padding: 20px; }
+      .log-box {
+        margin-top: 16px; padding: 16px; background: #070916; border: 1px solid #262f52;
+        border-radius: 10px; font-family: ui-monospace, monospace; color: #38bdf8;
+        white-space: pre-wrap; font-size: 0.84rem; max-height: 260px; overflow-y: auto;
+      }
+      .modal {
+        display: none; position: fixed; inset: 0; background: #000000a8; backdrop-filter: blur(6px);
+        z-index: 100; place-items: center; padding: 20px;
+      }
       .modal.open { display: grid; }
-      .modal-content { width: min(680px, 100%); background: #101328; border: 1px solid #262f52; border-radius: 18px; padding: 28px; max-height: 90vh; overflow-y: auto; }
+      .modal-content {
+        width: min(680px, 100%); background: #101328; border: 1px solid #262f52;
+        border-radius: 18px; padding: 26px; max-height: 90vh; overflow-y: auto;
+      }
+      .auth-banner {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+        margin-bottom: 20px; padding: 14px 18px; border-radius: 12px;
+        border: 1px solid #38bdf844; background: #0f172a;
+      }
+      .auth-banner input {
+        padding: 8px 12px; border: 1px solid #262f52; border-radius: 8px;
+        background: #191e38; color: #fff; font: inherit; font-size: 0.86rem; min-width: 240px;
+      }
+      .toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+      .toolbar-row input, .toolbar-row select {
+        padding: 9px 12px; border: 1px solid #262f52; border-radius: 10px;
+        background: #191e38; color: #fff; font: inherit; font-size: 0.88rem;
+      }
+      .toolbar-row input { flex: 1; min-width: 200px; }
+
+      @media (max-width: 900px) {
+        .grid { grid-template-columns: 1fr; }
+        .menu { position: static; flex-direction: row; overflow-x: auto; padding: 10px; }
+        .menu button { white-space: nowrap; width: auto; }
+        .card-stats { grid-template-columns: repeat(2, 1fr); }
+        .form-grid { grid-template-columns: 1fr; }
+        .form-group.full { grid-column: span 1; }
+      }
     </style>
   </head>
   <body>
     <div class="wrap">
       <div class="admin-header">
-        <h1>✦ Nebula Comics · CMS Quản Trị Truyện</h1>
-        <div style="display:flex; gap:12px;">
+        <div>
+          <h1>✦ Nebula Comics · CMS Quản Trị</h1>
+        </div>
+        <div class="header-right">
+          <span id="connPill" class="conn-pill">⏳ Đang kiểm tra API...</span>
           <button class="btn" onclick="openSeriesModal()">+ Thêm truyện mới</button>
-          <a href="index.html" class="btn btn-ghost" style="text-decoration:none; font-size:0.9rem;">← Về trang chủ</a>
+          <a href="index.html" class="btn btn-ghost">← Trang chủ</a>
+        </div>
+      </div>
+
+      <div class="auth-banner" id="authBanner">
+        <div>
+          <strong style="color:#38bdf8;">🔐 Xác thực Quản trị (Admin API Key)</strong>
+          <div style="font-size:0.82rem; color:#98a1b8;">Nhập `ADMIN_API_KEY` (hoặc đăng nhập tài khoản có role `admin`) để đồng bộ trực tiếp với Cloudflare D1.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="password" id="adminKeyInput" placeholder="Nhập ADMIN_API_KEY..." />
+          <button class="btn btn-sm" onclick="saveAdminKey()">Kết nối API</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearAdminKey()">Xóa key</button>
         </div>
       </div>
 
       <div class="grid">
-        <div class="menu">
-          <button class="active" onclick="switchTab('dashboard', this)">📊 Tổng quan hệ thống</button>
-          <button onclick="switchTab('series', this)">📚 Quản lý danh mục truyện</button>
-          <button onclick="switchTab('genres', this)">🏷️ Quản lý thể loại</button>
-          <button onclick="switchTab('chapters', this)">📑 Quản lý chương &amp; ảnh</button>
-          <button onclick="switchTab('scraper', this)">⚡ Quét &amp; Import từ web khác</button>
-          <button onclick="switchTab('moderation', this)">🛡️ Kiểm duyệt bình luận</button>
-          <button onclick="switchTab('settings', this)">⚙️ Cài đặt hệ thống</button>
+        <div class="menu" role="tablist" aria-label="Menu quản trị">
+          <button class="active" onclick="switchTab('dashboard', this)"><span>📊 Tổng quan</span></button>
+          <button onclick="switchTab('series', this)"><span>📚 Danh mục truyện</span></button>
+          <button onclick="switchTab('genres', this)"><span>🏷️ Thể loại</span></button>
+          <button onclick="switchTab('chapters', this)"><span>📑 Chương &amp; R2</span></button>
+          <button onclick="switchTab('scraper', this)"><span>⚡ Import Manifest</span></button>
+          <button onclick="switchTab('moderation', this)">
+            <span>🛡️ Kiểm duyệt</span>
+            <span id="reportBadge" class="menu-badge" hidden>0</span>
+          </button>
+          <button onclick="switchTab('settings', this)"><span>⚙️ Hệ thống</span></button>
         </div>
 
         <div>
           <!-- Panel 1: Dashboard -->
           <div id="panel-dashboard" class="panel active">
-            <h2>Tổng quan hệ thống</h2>
-            <div class="card-stats">
-              <div class="stat-box"><h3>Tổng số truyện</h3><p id="statSeries">12</p></div>
-              <div class="stat-box"><h3>Tổng số chương</h3><p id="statChapters">198</p></div>
-              <div class="stat-box"><h3>Thể loại</h3><p id="statGenres">8</p></div>
-              <div class="stat-box"><h3>Lượt đọc hôm nay</h3><p>3,742</p></div>
+            <div class="panel-head-row">
+              <h2>Tổng quan hệ thống</h2>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-ghost btn-sm" onclick="refreshLeaderboard()">🔄 Làm mới BXH</button>
+                <button class="btn btn-sm" onclick="syncAllData()">↻ Đồng bộ dữ liệu</button>
+              </div>
             </div>
-            <h3>Trạng thái lưu trữ</h3>
-            <p style="color: #34d399; font-weight: 600;">🟢 Đã rà soát và kích hoạt lưu trữ bền vững (LocalStorage Persistence) toàn diện cho: Danh mục Truyện, Thể loại và Chương truyện. F5 không bao giờ mất dữ liệu.</p>
+            <div class="card-stats">
+              <div class="stat-box"><h3>Tổng số truyện</h3><p id="statSeries">0</p></div>
+              <div class="stat-box"><h3>Tổng số chương</h3><p id="statChapters">0</p></div>
+              <div class="stat-box"><h3>Thể loại</h3><p id="statGenres">0</p></div>
+              <div class="stat-box"><h3>Lượt đọc hôm nay</h3><p id="statViews">0</p></div>
+              <div class="stat-box"><h3>Thành viên / Khách</h3><p id="statUsers">-</p></div>
+              <div class="stat-box"><h3>Bình luận hiển thị</h3><p id="statComments">-</p></div>
+              <div class="stat-box"><h3>Báo cáo chờ duyệt</h3><p id="statReports">0</p></div>
+              <div class="stat-box"><h3>R2 Storage</h3><p id="statR2" style="font-size:1.1rem; color:#38bdf8;">-</p></div>
+            </div>
+            <p id="storageSummary" style="color:#98a1b8; font-size:0.9rem; margin:0;"></p>
           </div>
 
           <!-- Panel 2: Series Management -->
           <div id="panel-series" class="panel">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-              <h2 style="margin:0;">Quản lý danh mục truyện</h2>
+            <div class="panel-head-row">
+              <h2>Quản lý danh mục truyện</h2>
               <button class="btn" onclick="openSeriesModal()">+ Thêm bộ truyện</button>
             </div>
-            <div class="form-group" style="margin-bottom:16px;">
-              <input type="text" id="searchSeries" placeholder="🔍 Tìm kiếm theo tên truyện hoặc tác giả..." oninput="filterSeriesTable()" />
+            <div class="toolbar-row">
+              <input type="text" id="searchSeries" placeholder="🔍 Tìm kiếm theo tên truyện hoặc tác giả..." oninput="renderSeriesTable()" />
+              <select id="filterSeriesStatus" onchange="renderSeriesTable()">
+                <option value="">Tất cả trạng thái</option>
+                <option value="Đang ra">Đang ra</option>
+                <option value="Hoàn thành">Hoàn thành</option>
+                <option value="Tạm ngưng">Tạm ngưng</option>
+              </select>
             </div>
-            <table class="admin-table">
-              <thead><tr><th>ID</th><th>Tiêu đề</th><th>Tác giả</th><th>Thể loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-              <tbody id="seriesTableBody"></tbody>
-            </table>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>ID</th><th>Tiêu đề</th><th>Tác giả</th><th>Thể loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody id="seriesTableBody"></tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Panel 3: Genre Management -->
           <div id="panel-genres" class="panel">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-              <h2 style="margin:0;">Quản lý Thể loại (Genres &amp; Tags)</h2>
+            <div class="panel-head-row">
+              <h2>Quản lý Thể loại (Genres &amp; Tags)</h2>
               <button class="btn" onclick="openGenreModal()">+ Thêm thể loại mới</button>
             </div>
-            <table class="admin-table">
-              <thead><tr><th>ID</th><th>Tên thể loại</th><th>Slug định danh</th><th>Số lượng truyện</th><th>Thao tác</th></tr></thead>
-              <tbody id="genreTableBody"></tbody>
-            </table>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>ID</th><th>Tên thể loại</th><th>Slug</th><th>Số lượng truyện</th><th>Thao tác</th></tr></thead>
+                <tbody id="genreTableBody"></tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Panel 4: Chapter Management -->
           <div id="panel-chapters" class="panel">
-            <h2>Quản lý chương &amp; trang ảnh</h2>
-            <div class="form-group">
-              <label>Chọn bộ truyện</label>
-              <select id="selectSeriesForChapter" onchange="renderChapterTable()"></select>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px;">
-              <h3 style="margin:0;">Danh sách chương</h3>
+            <div class="panel-head-row">
+              <h2>Quản lý chương &amp; trang ảnh</h2>
               <button class="btn" onclick="openChapterModal()">+ Thêm chương mới</button>
             </div>
-            <table class="admin-table">
-              <thead><tr><th>Thứ tự</th><th>Tên chương</th><th>Số trang ảnh</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-              <tbody id="chapterTableBody"></tbody>
-            </table>
+            <div class="form-group">
+              <label>Chọn bộ truyện</label>
+              <select id="selectSeriesForChapter" onchange="loadChaptersForSelectedSeries()"></select>
+            </div>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>Thứ tự</th><th>Tên chương</th><th>Số trang</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody id="chapterTableBody"></tbody>
+              </table>
+            </div>
           </div>
 
-          <!-- Panel 5: Scraper -->
+          <!-- Panel 5: Importer -->
           <div id="panel-scraper" class="panel">
-            <h2>⚡ Công cụ quét &amp; Import tự động từ web khác</h2>
-            <p style="color: #98a1b8;">Nhập URL nguồn hoặc Feed JSON chuẩn để tự động cào metadata, tạo chương và đồng bộ toàn bộ ảnh vào R2 Storage.</p>
-            <div class="form-group" style="margin-top: 20px;">
-              <label>URL trang nguồn</label>
-              <input type="text" id="scrapeUrl" placeholder="https://example.com/manga/ten-truyen" />
+            <h2>⚡ Import Manifest JSON / Nguồn hợp lệ</h2>
+            <p style="color:#98a1b8; font-size:0.9rem;">Nhập URL JSON Manifest công khai hoặc dán trực tiếp nội dung JSON Manifest để đồng bộ truyện và chương vào D1 Database.</p>
+            <div class="form-group" style="margin-top:16px;">
+              <label>URL Manifest JSON (tùy chọn)</label>
+              <input type="url" id="scrapeUrl" placeholder="https://example.com/feed/manifest.json" />
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="syncR2" checked /> Tự động nén và đồng bộ tệp ảnh lên R2 Bucket</label>
+              <label>Hoặc dán JSON Manifest trực tiếp</label>
+              <textarea id="manifestJsonInput" rows="7" placeholder='{"sourceId":"partner-v1","series":[{"externalId":"ext-1","title":"Tên truyện","author":"Tác giả","genres":["Fantasy"],"chapters":[{"sequenceNo":1,"title":"Chương 1","pageCount":8}]}]}'></textarea>
             </div>
-            <button class="btn" onclick="runScraper()">Bắt đầu quét &amp; Copy toàn bộ</button>
-            <div id="scrapeLog" class="log-box" style="display: none;"></div>
+            <button class="btn" id="runImportBtn" onclick="runImport()">Bắt đầu Import vào Database</button>
+            <div id="scrapeLog" class="log-box" style="display:none;"></div>
           </div>
 
           <!-- Panel 6: Moderation -->
           <div id="panel-moderation" class="panel">
-            <h2>Kiểm duyệt bình luận &amp; Báo cáo vi phạm</h2>
-            <p style="color: #98a1b8;">Danh sách các bình luận bị người dùng báo cáo hoặc cần kiểm duyệt trước khi hiển thị công khai.</p>
-            <table class="admin-table">
-              <thead><tr><th>Người gửi</th><th>Nội dung bình luận</th><th>Lý do báo cáo</th><th>Thao tác</th></tr></thead>
-              <tbody>
-                <tr><td colspan="4" style="text-align:center; color:#98a1b8; padding:30px;">Hệ thống sạch sẽ — Không có báo cáo vi phạm nào cần xử lý.</td></tr>
-              </tbody>
-            </table>
+            <div class="panel-head-row">
+              <h2>Kiểm duyệt bình luận &amp; Báo cáo vi phạm</h2>
+              <select id="reportStatusFilter" class="sort-select" onchange="loadReports()">
+                <option value="open">Đang chờ (Open)</option>
+                <option value="reviewing">Đang xem xét</option>
+                <option value="resolved">Đã xử lý</option>
+                <option value="dismissed">Đã bỏ qua</option>
+                <option value="all">Tất cả</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>ID</th><th>Đối tượng</th><th>Nội dung / Lý do</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody id="moderationTableBody">
+                  <tr><td colspan="5" style="text-align:center; color:#98a1b8; padding:28px;">Đang tải danh sách báo cáo...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Panel 7: Settings -->
           <div id="panel-settings" class="panel">
-            <h2>Cài đặt hệ thống &amp; Cloudflare</h2>
+            <h2>Cài đặt &amp; Trạng thái Cloudflare</h2>
             <div class="form-group">
-              <label>D1 Database ID</label>
-              <input type="text" value="87422457-7204-4d00-8240-194e95ef546f" readonly style="color:#38bdf8;" />
+              <label>Health Endpoint (`/api/v1/health`)</label>
+              <input type="text" id="settingHealthStatus" value="Chưa kiểm tra" readonly style="color:#38bdf8;" />
             </div>
             <div class="form-group">
-              <label>R2 Storage Bucket</label>
-              <input type="text" value="nebula-comics-assets (Active)" readonly style="color:#38bdf8;" />
+              <label>D1 Database Binding (`DB`)</label>
+              <input type="text" id="settingDbStatus" value="-" readonly style="color:#38bdf8;" />
             </div>
-            <button class="btn" onclick="alert('Lưu cài đặt thành công!')">Cập nhật cấu hình</button>
+            <div class="form-group">
+              <label>R2 Storage Binding (`ASSETS`)</label>
+              <input type="text" id="settingR2Status" value="-" readonly style="color:#38bdf8;" />
+            </div>
+            <button class="btn" onclick="syncAllData()">Kiểm tra lại kết nối</button>
           </div>
         </div>
       </div>
@@ -192,8 +316,8 @@
             <div class="form-group">
               <label>Ảnh bìa / Gradient màu nền</label>
               <div style="display:flex; gap:8px;">
-                <input type="text" id="formCover" placeholder="URL ảnh bìa hoặc để trống..." style="flex:1;" />
-                <select style="width:130px;" onchange="document.getElementById('formCover').value = this.value">
+                <input type="text" id="formCover" placeholder="URL hoặc gradient..." style="flex:1;" />
+                <select style="width:120px;" onchange="document.getElementById('formCover').value = this.value">
                   <option value="linear-gradient(145deg,#4b3475,#143b58)">Tím đậm</option>
                   <option value="linear-gradient(145deg,#ad526e,#364571)">Hồng đỏ</option>
                   <option value="linear-gradient(145deg,#294f67,#8d4d80)">Xanh tím</option>
@@ -203,14 +327,14 @@
             </div>
             <div class="form-group full">
               <label>Thể loại (Chọn nhiều thể loại)</label>
-              <div id="genreCheckboxContainer" style="display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 6px; background:#191e38; padding:12px; border-radius:10px; border:1px solid #262f52;"></div>
+              <div id="genreCheckboxContainer" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 6px; background:#191e38; padding:12px; border-radius:10px; border:1px solid #262f52;"></div>
             </div>
             <div class="form-group full">
               <label>Tóm tắt nội dung</label>
               <textarea id="formSummary" rows="3" placeholder="Mô tả ngắn gọn cốt truyện..."></textarea>
             </div>
           </div>
-          <div style="display:flex; justify-content:end; gap:12px; margin-top:20px;">
+          <div style="display:flex; justify-content:end; gap:12px; margin-top:16px;">
             <button type="button" class="btn btn-ghost" onclick="closeSeriesModal()">Hủy</button>
             <button type="submit" class="btn">Lưu bộ truyện</button>
           </div>
@@ -227,7 +351,7 @@
             <label>Tên thể loại</label>
             <input type="text" id="genreNameInput" required placeholder="Ví dụ: Cổ trang, Trinh thám..." />
           </div>
-          <div style="display:flex; justify-content:end; gap:12px; margin-top:20px;">
+          <div style="display:flex; justify-content:end; gap:12px; margin-top:16px;">
             <button type="button" class="btn btn-ghost" onclick="closeGenreModal()">Hủy</button>
             <button type="submit" class="btn">Lưu thể loại</button>
           </div>
@@ -237,12 +361,12 @@
 
     <!-- Modal Thêm Chương -->
     <div id="chapterModal" class="modal">
-      <div class="modal-content">
+      <div class="modal-content" style="width: min(480px, 100%);">
         <h2 style="margin-top:0;">+ Thêm chương mới</h2>
         <form onsubmit="saveChapter(event)">
           <div class="form-group">
             <label>Số thứ tự chương</label>
-            <input type="number" step="0.1" id="chapterNoInput" required placeholder="Ví dụ: 13" />
+            <input type="number" step="0.1" min="0" id="chapterNoInput" required placeholder="Ví dụ: 13" />
           </div>
           <div class="form-group">
             <label>Tiêu đề chương</label>
@@ -250,9 +374,13 @@
           </div>
           <div class="form-group">
             <label>Số trang ảnh</label>
-            <input type="number" id="chapterPagesInput" value="8" required />
+            <input type="number" min="0" id="chapterPagesInput" value="8" required />
           </div>
-          <div style="display:flex; justify-content:end; gap:12px; margin-top:20px;">
+          <div class="form-group">
+            <label>R2 Manifest Key (tùy chọn)</label>
+            <input type="text" id="chapterManifestInput" placeholder="series/1/ch-13" />
+          </div>
+          <div style="display:flex; justify-content:end; gap:12px; margin-top:16px;">
             <button type="button" class="btn btn-ghost" onclick="closeChapterModal()">Hủy</button>
             <button type="submit" class="btn">Đăng chương</button>
           </div>
@@ -260,31 +388,171 @@
       </div>
     </div>
 
-    <script>
-      let defaultSeries = [
-        { id: 1, title: "Thành phố dưới vệt sao", author: "Minh An", genres: ["Fantasy", "Phiêu lưu"], status: "Đang ra", chapters: 12 },
-        { id: 2, title: "Ga cuối mùa hạ", author: "Nhi Lam", genres: ["Đời thường", "Tâm lý"], status: "Hoàn thành", chapters: 28 },
-        { id: 3, title: "Thư viện không có cửa", author: "Hạo Khang", genres: ["Bí ẩn", "Fantasy"], status: "Đang ra", chapters: 7 },
-        { id: 4, title: "Những người giữ mưa", author: "Linh Trà", genres: ["Fantasy", "Hành động"], status: "Đang ra", chapters: 19 },
-        { id: 5, title: "Bản đồ của một ngày mai", author: "Hạ Vy", genres: ["Đời thường", "Lãng mạn"], status: "Hoàn thành", chapters: 16 },
-        { id: 6, title: "Sóng ngầm ở đảo lặng", author: "Quân Tín", genres: ["Bí ẩn", "Phiêu lưu"], status: "Đang ra", chapters: 9 },
-        { id: 7, title: "Người vẽ đường chân trời", author: "Sơn Hà", genres: ["Fantasy", "Đời thường"], status: "Hoàn thành", chapters: 22 },
-        { id: 8, title: "Mật mã hạt dẻ", author: "Tú Nghi", genres: ["Bí ẩn", "Đời thường"], status: "Đang ra", chapters: 5 },
-        { id: 9, title: "Tiệm trà bên bờ vực", author: "Gia Hân", genres: ["Đời thường", "Fantasy"], status: "Đang ra", chapters: 14 },
-        { id: 10, title: "Hành trình ngược thời gian", author: "Khải Minh", genres: ["Fantasy", "Hành động"], status: "Hoàn thành", chapters: 30 },
-        { id: 11, title: "Bản giao hưởng đêm đông", author: "Lan Chi", genres: ["Bí ẩn", "Tâm lý"], status: "Đang ra", chapters: 11 },
-        { id: 12, title: "Kẻ săn mây", author: "Hoàng Long", genres: ["Phiêu lưu", "Fantasy"], status: "Đang ra", chapters: 25 }
-      ];
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-      let defaultGenres = ["Fantasy", "Đời thường", "Bí ẩn", "Phiêu lưu", "Hành động", "Lãng mạn", "Khoa học viễn tưởng", "Tâm lý"];
-      let defaultChapters = {
-        1: [{ no: 12, title: "Bình minh mới", pages: 8 }, { no: 11, title: "Hành trình tiếp diễn", pages: 8 }],
-        2: [{ no: 28, title: "Hạ khép lại", pages: 8 }]
+    <script>
+      const defaultSeries = [
+        { id: 1, slug: "thanh-pho-duoi-vet-sao", title: "Thành phố dưới vệt sao", author: "Minh An", genres: ["Fantasy", "Phiêu lưu"], status: "Đang ra", chapters: 12 },
+        { id: 2, slug: "ga-cuoi-mua-ha", title: "Ga cuối mùa hạ", author: "Nhi Lam", genres: ["Đời thường", "Tâm lý"], status: "Hoàn thành", chapters: 28 },
+        { id: 3, slug: "thu-vien-khong-co-cua", title: "Thư viện không có cửa", author: "Hạo Khang", genres: ["Bí ẩn", "Fantasy"], status: "Đang ra", chapters: 7 },
+        { id: 4, slug: "nhung-nguoi-giu-mua", title: "Những người giữ mưa", author: "Linh Trà", genres: ["Fantasy", "Hành động"], status: "Đang ra", chapters: 19 }
+      ];
+      const defaultGenres = [
+        { id: 1, name: "Fantasy", slug: "fantasy" },
+        { id: 2, name: "Đời thường", slug: "doi-thuong" },
+        { id: 3, name: "Bí ẩn", slug: "bi-an" },
+        { id: 4, name: "Phiêu lưu", slug: "phieu-luu" },
+        { id: 5, name: "Hành động", slug: "hanh-dong" },
+        { id: 6, name: "Lãng mạn", slug: "lang-man" },
+        { id: 7, name: "Tâm lý", slug: "tam-ly" }
+      ];
+      const defaultChapters = {
+        1: [{ id: 101, sequence_no: 12, title: "Bình minh mới", page_count: 8, status: "published" }],
+        2: [{ id: 102, sequence_no: 28, title: "Hạ khép lại", page_count: 8, status: "published" }]
       };
 
-      let seriesList = JSON.parse(localStorage.getItem("nebula_admin_series")) || defaultSeries;
-      let genresList = JSON.parse(localStorage.getItem("nebula_admin_genres")) || defaultGenres;
-      let chaptersMap = JSON.parse(localStorage.getItem("nebula_admin_chapters")) || defaultChapters;
+      let apiOnline = false;
+      let adminAuthorized = false;
+      let adminKey = sessionStorage.getItem("nebula_admin_api_key") || "";
+      let seriesList = JSON.parse(localStorage.getItem("nebula_admin_series") || "null") || defaultSeries;
+      let genresList = JSON.parse(localStorage.getItem("nebula_admin_genres_v2") || "null") || defaultGenres;
+      let chaptersMap = JSON.parse(localStorage.getItem("nebula_admin_chapters") || "null") || defaultChapters;
+
+      if (adminKey) document.getElementById("adminKeyInput").value = adminKey;
+
+      function escapeHtml(v) {
+        return String(v ?? "").replace(/[&<>'"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[c]));
+      }
+
+      function slugify(str) {
+        return String(str || "")
+          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/g, "d").replace(/Đ/g, "D")
+          .toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/[\s-]+/g, "-");
+      }
+
+      function showToast(message, type = "info") {
+        const stack = document.getElementById("toastStack");
+        const el = document.createElement("div");
+        el.className = `toast toast--${type}`;
+        const icon = type === "success" ? "✓" : type === "error" ? "✕" : "✦";
+        el.innerHTML = `<span>${icon}</span><span>${escapeHtml(message)}</span>`;
+        stack.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = "0";
+          el.style.transition = "opacity .2s";
+          setTimeout(() => el.remove(), 220);
+        }, 3200);
+      }
+
+      async function apiFetch(path, options = {}) {
+        try {
+          const headers = {
+            ...(options.body ? { "content-type": "application/json" } : {}),
+            ...(adminKey ? { authorization: `Bearer ${adminKey}` } : {}),
+            ...(options.headers || {})
+          };
+          const res = await fetch(path, { credentials: "same-origin", ...options, headers });
+          const ct = res.headers.get("content-type") || "";
+          if (!ct.includes("application/json")) return null;
+          const payload = await res.json();
+          return { ok: res.ok, status: res.status, ...payload };
+        } catch {
+          return null;
+        }
+      }
+
+      function normalizeStatus(status) {
+        if (status === "completed" || status === "Hoàn thành") return "Hoàn thành";
+        if (status === "hiatus" || status === "Tạm ngưng") return "Tạm ngưng";
+        return "Đang ra";
+      }
+
+      function saveAdminKey() {
+        adminKey = document.getElementById("adminKeyInput").value.trim();
+        if (adminKey) sessionStorage.setItem("nebula_admin_api_key", adminKey);
+        else sessionStorage.removeItem("nebula_admin_api_key");
+        syncAllData();
+      }
+
+      function clearAdminKey() {
+        adminKey = "";
+        document.getElementById("adminKeyInput").value = "";
+        sessionStorage.removeItem("nebula_admin_api_key");
+        syncAllData();
+      }
+
+      async function syncAllData() {
+        const pill = document.getElementById("connPill");
+        const health = await apiFetch("/api/v1/health");
+        if (!health?.ok) {
+          apiOnline = false;
+          adminAuthorized = false;
+          pill.className = "conn-pill is-local";
+          pill.textContent = "🟡 LocalStorage Mode (Chưa kết nối Worker)";
+          document.getElementById("storageSummary").textContent = "Đang chạy chế độ LocalStorage cục bộ. Kết nối với Cloudflare Worker để đồng bộ D1 & R2.";
+          renderAll();
+          return;
+        }
+
+        apiOnline = true;
+        document.getElementById("settingHealthStatus").value = `OK (${health.data.timestamp})`;
+        document.getElementById("settingDbStatus").value = health.data.bindings.db;
+        document.getElementById("settingR2Status").value = health.data.bindings.assets;
+        document.getElementById("statR2").textContent = health.data.bindings.assets === "configured" ? "Active" : "Chưa bật";
+
+        const [seriesRes, tagsRes, statsRes] = await Promise.all([
+          apiFetch("/api/v1/series?limit=50"),
+          apiFetch("/api/v1/tags"),
+          apiFetch("/api/v1/admin/stats")
+        ]);
+
+        if (seriesRes?.ok && Array.isArray(seriesRes.data)) {
+          seriesList = seriesRes.data.map(s => ({
+            id: s.id,
+            slug: s.slug,
+            title: s.title,
+            author: s.author || "Sưu tầm",
+            genres: Array.isArray(s.tags) ? s.tags : [],
+            status: normalizeStatus(s.status),
+            summary: s.summary || "",
+            cover: s.cover?.key || "",
+            chapters: s.chapterCount || 0
+          }));
+        }
+
+        if (tagsRes?.ok && Array.isArray(tagsRes.data)) {
+          genresList = tagsRes.data.map(t => ({ id: t.id, name: t.name, slug: t.slug, seriesCount: t.seriesCount }));
+        }
+
+        if (statsRes?.ok && statsRes.data) {
+          adminAuthorized = true;
+          pill.className = "conn-pill is-live";
+          pill.textContent = "🟢 API Live · Admin Connected";
+          const st = statsRes.data;
+          document.getElementById("statSeries").textContent = st.totalSeries;
+          document.getElementById("statChapters").textContent = st.totalChapters;
+          document.getElementById("statGenres").textContent = st.totalTags;
+          document.getElementById("statViews").textContent = Number(st.todayViews || 0).toLocaleString("vi-VN");
+          document.getElementById("statUsers").textContent = st.totalUsers;
+          document.getElementById("statComments").textContent = st.visibleComments;
+          document.getElementById("statReports").textContent = st.openReports;
+
+          const badge = document.getElementById("reportBadge");
+          badge.textContent = st.openReports;
+          badge.hidden = Number(st.openReports || 0) === 0;
+          document.getElementById("storageSummary").textContent = "🟢 Đã kết nối trực tiếp Cloudflare Workers + D1 Database.";
+          loadReports();
+        } else {
+          adminAuthorized = false;
+          pill.className = "conn-pill is-local";
+          pill.textContent = "🟠 API Read-Only (Cần Admin Key)";
+          document.getElementById("storageSummary").textContent = "Worker đang online nhưng chưa xác thực quyền Admin. Vui lòng nhập ADMIN_API_KEY ở trên.";
+        }
+
+        renderAll();
+        loadChaptersForSelectedSeries();
+      }
 
       function renderAll() {
         renderSeriesTable();
@@ -295,218 +563,367 @@
       }
 
       function renderSeriesTable() {
-        const tbody = document.getElementById('seriesTableBody');
-        tbody.innerHTML = seriesList.map((s, idx) => {
-          const tagsHtml = (s.genres || []).map(g => `<span class="badge badge-tag">${g}</span>`).join("");
-          return `<tr>
-            <td>${s.id}</td>
-            <td><strong>${s.title}</strong></td>
-            <td>${s.author}</td>
-            <td>${tagsHtml}</td>
-            <td><span class="badge badge-success">${s.status} (${s.chapters || 1} ch)</span></td>
-            <td>
-              <button class="btn btn-ghost" style="padding:4px 10px; font-size:0.8rem;" onclick="editSeries(${idx})">Sửa</button>
-              <button class="btn btn-danger" style="padding:4px 10px; font-size:0.8rem;" onclick="deleteSeries(${idx})">Xóa</button>
-            </td>
-          </tr>`;
-        }).join("");
-        document.getElementById('statSeries').textContent = seriesList.length;
+        const q = (document.getElementById("searchSeries").value || "").toLowerCase();
+        const stFilter = document.getElementById("filterSeriesStatus").value;
+        const tbody = document.getElementById("seriesTableBody");
+
+        const filtered = seriesList.filter(s => {
+          const matchQ = !q || s.title.toLowerCase().includes(q) || (s.author || "").toLowerCase().includes(q);
+          const matchS = !stFilter || s.status === stFilter;
+          return matchQ && matchS;
+        });
+
+        tbody.innerHTML = filtered.length
+          ? filtered.map(s => {
+              const tagsHtml = (s.genres || []).map(g => `<span class="badge badge-tag">${escapeHtml(g)}</span>`).join("");
+              const statusClass = s.status === "Hoàn thành" ? "badge-success" : s.status === "Tạm ngưng" ? "badge-warn" : "badge-tag";
+              return `<tr>
+                <td>#${s.id}</td>
+                <td><strong>${escapeHtml(s.title)}</strong></td>
+                <td>${escapeHtml(s.author)}</td>
+                <td>${tagsHtml || "<span style='color:#98a1b8;'>-</span>"}</td>
+                <td><span class="badge ${statusClass}">${escapeHtml(s.status)}</span></td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-ghost btn-sm" onclick="editSeries(${s.id})">Sửa</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteSeries(${s.id})">Xóa</button>
+                </td>
+              </tr>`;
+            }).join("")
+          : `<tr><td colspan="6" style="text-align:center; color:#98a1b8; padding:24px;">Không tìm thấy bộ truyện nào.</td></tr>`;
+
+        if (!adminAuthorized) {
+          document.getElementById("statSeries").textContent = seriesList.length;
+        }
         localStorage.setItem("nebula_admin_series", JSON.stringify(seriesList));
       }
 
       function renderGenreTable() {
-        const tbody = document.getElementById('genreTableBody');
+        const tbody = document.getElementById("genreTableBody");
         tbody.innerHTML = genresList.map((g, idx) => {
-          const slug = g.toLowerCase().replace(/[^a-z0-9\s-]/g, "").replace(/[\s-]+/g, "-");
-          const count = seriesList.filter(s => (s.genres || []).includes(g)).length;
+          const count = g.seriesCount ?? seriesList.filter(s => (s.genres || []).some(x => x.toLowerCase() === g.name.toLowerCase() || x.toLowerCase() === g.slug)).length;
           return `<tr>
-            <td>${idx + 1}</td>
-            <td><strong>${g}</strong></td>
-            <td>${slug}</td>
+            <td>#${g.id || idx + 1}</td>
+            <td><strong>${escapeHtml(g.name)}</strong></td>
+            <td><code>${escapeHtml(g.slug || slugify(g.name))}</code></td>
             <td>${count} truyện</td>
-            <td>
-              <button class="btn btn-danger" style="padding:4px 10px; font-size:0.8rem;" onclick="deleteGenre(${idx})">Xóa</button>
-            </td>
+            <td><button class="btn btn-danger btn-sm" onclick="deleteGenre(${g.id || idx}, ${idx})">Xóa</button></td>
           </tr>`;
         }).join("");
-        document.getElementById('statGenres').textContent = genresList.length;
-        localStorage.setItem("nebula_admin_genres", JSON.stringify(genresList));
+        if (!adminAuthorized) document.getElementById("statGenres").textContent = genresList.length;
+        localStorage.setItem("nebula_admin_genres_v2", JSON.stringify(genresList));
       }
 
       function renderGenreCheckboxes() {
-        const container = document.getElementById('genreCheckboxContainer');
+        const container = document.getElementById("genreCheckboxContainer");
         container.innerHTML = genresList.map(g => `
-          <label style="font-weight:normal; font-size:0.85rem; display:flex; gap:6px; cursor:pointer;">
-            <input type="checkbox" name="genres" value="${g}"> ${g}
+          <label style="font-weight:normal; font-size:0.84rem; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" name="genres" value="${escapeHtml(g.name)}"> ${escapeHtml(g.name)}
           </label>
         `).join("");
       }
 
       function renderSeriesDropdown() {
-        const select = document.getElementById('selectSeriesForChapter');
-        select.innerHTML = seriesList.map(s => `<option value="${s.id}">${s.title} (${s.chapters || 1} chương)</option>`).join("");
+        const select = document.getElementById("selectSeriesForChapter");
+        const prev = select.value;
+        select.innerHTML = seriesList.map(s => `<option value="${s.id}">${escapeHtml(s.title)}</option>`).join("");
+        if (prev && seriesList.some(s => String(s.id) === prev)) select.value = prev;
+      }
+
+      async function loadChaptersForSelectedSeries() {
+        const select = document.getElementById("selectSeriesForChapter");
+        const seriesId = Number(select.value || 0);
+        const series = seriesList.find(s => s.id === seriesId);
+        if (apiOnline && series?.slug) {
+          const res = await apiFetch(`/api/v1/series/${encodeURIComponent(series.slug)}`);
+          if (res?.ok && res.data?.chapters) {
+            chaptersMap[seriesId] = res.data.chapters;
+          }
+        }
+        renderChapterTable();
       }
 
       function renderChapterTable() {
-        const select = document.getElementById('selectSeriesForChapter');
+        const select = document.getElementById("selectSeriesForChapter");
         const seriesId = Number(select.value || 1);
-        const chapters = chaptersMap[seriesId] || [{ no: 1, title: "Khởi đầu", pages: 8 }];
-        const tbody = document.getElementById('chapterTableBody');
-        tbody.innerHTML = chapters.map(ch => `
-          <tr>
-            <td>Chương ${ch.no}</td>
-            <td>${ch.title}</td>
-            <td>${ch.pages} trang</td>
-            <td><span class="badge badge-success">Đã xuất bản</span></td>
-            <td><button class="btn btn-ghost" style="padding:4px 10px; font-size:0.8rem;">Quản lý ảnh</button></td>
-          </tr>
-        `).join("");
+        const chapters = chaptersMap[seriesId] || [];
+        const tbody = document.getElementById("chapterTableBody");
+        tbody.innerHTML = chapters.length
+          ? chapters.map(ch => `
+              <tr>
+                <td>Chương ${ch.sequence_no ?? ch.no}</td>
+                <td>${escapeHtml(ch.title || "(Không tiêu đề)")}</td>
+                <td>${ch.page_count ?? ch.pages ?? 0} trang</td>
+                <td><span class="badge badge-success">${escapeHtml(ch.status || "published")}</span></td>
+                <td><button class="btn btn-danger btn-sm" onclick="deleteChapter(${ch.id}, ${seriesId})">Xóa</button></td>
+              </tr>`).join("")
+          : `<tr><td colspan="5" style="text-align:center; color:#98a1b8; padding:24px;">Chưa có chương nào cho truyện này.</td></tr>`;
       }
 
       function switchTab(tabId, btn) {
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-        document.querySelectorAll('.menu button').forEach(b => b.classList.remove('active'));
-        document.getElementById('panel-' + tabId).classList.add('active');
-        btn.classList.add('active');
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        document.querySelectorAll(".menu button").forEach(b => b.classList.remove("active"));
+        document.getElementById("panel-" + tabId).classList.add("active");
+        btn.classList.add("active");
+        if (tabId === "moderation" && adminAuthorized) loadReports();
       }
 
       function openSeriesModal() {
-        document.getElementById('modalTitle').textContent = '+ Thêm bộ truyện mới';
-        document.getElementById('seriesForm').reset();
-        document.getElementById('editIndex').value = -1;
+        document.getElementById("modalTitle").textContent = "+ Thêm bộ truyện mới";
+        document.getElementById("seriesForm").reset();
+        document.getElementById("editIndex").value = -1;
         document.querySelectorAll('input[name="genres"]').forEach(cb => cb.checked = false);
-        document.getElementById('seriesModal').classList.add('open');
+        document.getElementById("seriesModal").classList.add("open");
       }
+      function closeSeriesModal() { document.getElementById("seriesModal").classList.remove("open"); }
 
-      function closeSeriesModal() { document.getElementById('seriesModal').classList.remove('open'); }
-
-      function editSeries(idx) {
-        const s = seriesList[idx];
-        document.getElementById('modalTitle').textContent = 'Chỉnh sửa bộ truyện #' + s.id;
-        document.getElementById('editIndex').value = idx;
-        document.getElementById('formTitle').value = s.title;
-        document.getElementById('formAuthor').value = s.author;
-        document.getElementById('formStatus').value = s.status;
+      function editSeries(id) {
+        const s = seriesList.find(item => item.id === id);
+        if (!s) return;
+        document.getElementById("modalTitle").textContent = `Chỉnh sửa bộ truyện #${s.id}`;
+        document.getElementById("editIndex").value = s.id;
+        document.getElementById("formTitle").value = s.title;
+        document.getElementById("formAuthor").value = s.author;
+        document.getElementById("formStatus").value = s.status;
+        document.getElementById("formCover").value = s.cover || "";
+        document.getElementById("formSummary").value = s.summary || "";
         document.querySelectorAll('input[name="genres"]').forEach(cb => {
-          cb.checked = (s.genres || []).includes(cb.value);
+          cb.checked = (s.genres || []).some(g => g.toLowerCase() === cb.value.toLowerCase() || g.toLowerCase() === slugify(cb.value));
         });
-        document.getElementById('seriesModal').classList.add('open');
+        document.getElementById("seriesModal").classList.add("open");
       }
 
-      function deleteSeries(idx) {
-        if (confirm("Bạn có chắc chắn muốn xóa bộ truyện này không?")) {
-          seriesList.splice(idx, 1);
-          renderAll();
-          alert("Đã xóa truyện thành công!");
-        }
-      }
-
-      function saveSeries(e) {
+      async function saveSeries(e) {
         e.preventDefault();
-        const idx = Number(document.getElementById('editIndex').value);
-        const title = document.getElementById('formTitle').value;
-        const author = document.getElementById('formAuthor').value;
-        const status = document.getElementById('formStatus').value;
+        const editId = Number(document.getElementById("editIndex").value);
+        const title = document.getElementById("formTitle").value.trim();
+        const author = document.getElementById("formAuthor").value.trim();
+        const status = document.getElementById("formStatus").value;
+        const coverKey = document.getElementById("formCover").value.trim() || null;
+        const summary = document.getElementById("formSummary").value.trim();
         const selectedGenres = [...document.querySelectorAll('input[name="genres"]:checked')].map(cb => cb.value);
-        
-        if (selectedGenres.length === 0) {
-          alert("Vui lòng chọn ít nhất 1 thể loại!");
-          return;
+
+        if (adminAuthorized) {
+          const res = editId === -1
+            ? await apiFetch("/api/v1/admin/series", { method: "POST", body: JSON.stringify({ title, author, status, summary, coverKey, genres: selectedGenres }) })
+            : await apiFetch(`/api/v1/admin/series/${editId}`, { method: "PUT", body: JSON.stringify({ title, author, status, summary, coverKey, genres: selectedGenres }) });
+          if (res?.ok) {
+            showToast(editId === -1 ? "Đã tạo truyện mới trên D1!" : "Đã cập nhật truyện!", "success");
+            closeSeriesModal();
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Lỗi lưu truyện qua API.", "error");
         }
 
-        if (idx === -1) {
+        if (editId === -1) {
           const newId = seriesList.length ? Math.max(...seriesList.map(s => s.id)) + 1 : 1;
-          seriesList.push({ id: newId, title, author, genres: selectedGenres, status, chapters: 1 });
+          seriesList.unshift({ id: newId, slug: slugify(title), title, author, genres: selectedGenres, status, summary, cover: coverKey, chapters: 0 });
         } else {
-          seriesList[idx] = { ...seriesList[idx], title, author, genres: selectedGenres, status };
+          const idx = seriesList.findIndex(s => s.id === editId);
+          if (idx !== -1) seriesList[idx] = { ...seriesList[idx], title, author, genres: selectedGenres, status, summary, cover: coverKey };
         }
-
         renderAll();
         closeSeriesModal();
-        alert("Lưu bộ truyện thành công và đã đồng bộ lưu trữ!");
+        showToast("Đã lưu truyện vào LocalStorage!", "success");
       }
 
-      function openGenreModal() { document.getElementById('genreModal').classList.add('open'); }
-      function closeGenreModal() { document.getElementById('genreModal').classList.remove('open'); }
-      function saveGenre(e) {
+      async function deleteSeries(id) {
+        if (!confirm("Bạn có chắc chắn muốn xóa bộ truyện này không?")) return;
+        if (adminAuthorized) {
+          const res = await apiFetch(`/api/v1/admin/series/${id}`, { method: "DELETE" });
+          if (res?.ok) {
+            showToast("Đã xóa truyện trên D1!", "success");
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Không thể xóa truyện.", "error");
+        }
+        seriesList = seriesList.filter(s => s.id !== id);
+        renderAll();
+        showToast("Đã xóa truyện khỏi LocalStorage.", "info");
+      }
+
+      function openGenreModal() { document.getElementById("genreModal").classList.add("open"); }
+      function closeGenreModal() { document.getElementById("genreModal").classList.remove("open"); }
+
+      async function saveGenre(e) {
         e.preventDefault();
-        const name = document.getElementById('genreNameInput').value.trim();
+        const name = document.getElementById("genreNameInput").value.trim();
         if (!name) return;
-        if (!genresList.includes(name)) {
-          genresList.push(name);
+        if (adminAuthorized) {
+          const res = await apiFetch("/api/v1/admin/tags", { method: "POST", body: JSON.stringify({ name }) });
+          if (res?.ok) {
+            closeGenreModal();
+            document.getElementById("genreNameInput").value = "";
+            showToast("Đã thêm thể loại mới!", "success");
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Không thể thêm thể loại.", "error");
+        }
+        if (!genresList.some(g => g.name.toLowerCase() === name.toLowerCase())) {
+          genresList.push({ id: genresList.length + 1, name, slug: slugify(name) });
           renderAll();
         }
         closeGenreModal();
-        document.getElementById('genreNameInput').value = "";
-        alert("Thêm thể loại thành công!");
-      }
-      function deleteGenre(idx) {
-        if (confirm("Xóa thể loại này?")) {
-          genresList.splice(idx, 1);
-          renderAll();
-          alert("Đã xóa thể loại!");
-        }
+        document.getElementById("genreNameInput").value = "";
+        showToast("Đã thêm thể loại!", "success");
       }
 
-      function openChapterModal() { document.getElementById('chapterModal').classList.add('open'); }
-      function closeChapterModal() { document.getElementById('chapterModal').classList.remove('open'); }
-      function saveChapter(e) {
+      async function deleteGenre(id, idx) {
+        if (!confirm("Xóa thể loại này?")) return;
+        if (adminAuthorized) {
+          const res = await apiFetch(`/api/v1/admin/tags/${id}`, { method: "DELETE" });
+          if (res?.ok) {
+            showToast("Đã xóa thể loại!", "success");
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Không thể xóa thể loại.", "error");
+        }
+        genresList.splice(idx, 1);
+        renderAll();
+        showToast("Đã xóa thể loại!", "info");
+      }
+
+      function openChapterModal() { document.getElementById("chapterModal").classList.add("open"); }
+      function closeChapterModal() { document.getElementById("chapterModal").classList.remove("open"); }
+
+      async function saveChapter(e) {
         e.preventDefault();
-        const no = Number(document.getElementById('chapterNoInput').value);
-        const title = document.getElementById('chapterTitleInput').value;
-        const pages = Number(document.getElementById('chapterPagesInput').value);
-        const seriesId = Number(document.getElementById('selectSeriesForChapter').value);
-        
+        const sequenceNo = Number(document.getElementById("chapterNoInput").value);
+        const title = document.getElementById("chapterTitleInput").value.trim();
+        const pageCount = Number(document.getElementById("chapterPagesInput").value);
+        const manifestKey = document.getElementById("chapterManifestInput").value.trim() || null;
+        const seriesId = Number(document.getElementById("selectSeriesForChapter").value);
+
+        if (adminAuthorized) {
+          const res = await apiFetch(`/api/v1/admin/series/${seriesId}/chapters`, {
+            method: "POST",
+            body: JSON.stringify({ sequenceNo, title, pageCount, manifestKey })
+          });
+          if (res?.ok) {
+            closeChapterModal();
+            showToast("Đã đăng chương mới lên D1!", "success");
+            await loadChaptersForSelectedSeries();
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Không thể đăng chương.", "error");
+        }
+
         if (!chaptersMap[seriesId]) chaptersMap[seriesId] = [];
-        chaptersMap[seriesId].unshift({ no, title, pages });
-        
-        // Update chapter count in series
-        const s = seriesList.find(item => item.id === seriesId);
-        if (s) s.chapters = chaptersMap[seriesId].length;
-        
+        chaptersMap[seriesId].unshift({ id: Date.now(), sequence_no: sequenceNo, title, page_count: pageCount, status: "published" });
         localStorage.setItem("nebula_admin_chapters", JSON.stringify(chaptersMap));
         renderAll();
         closeChapterModal();
-        alert("Đăng chương mới thành công!");
+        showToast("Đã đăng chương mới (LocalStorage)!", "success");
       }
 
-      function filterSeriesTable() {
-        const q = document.getElementById('searchSeries').value.toLowerCase();
-        const rows = document.querySelectorAll('#seriesTableBody tr');
-        rows.forEach(r => {
-          const text = r.textContent.toLowerCase();
-          r.style.display = text.includes(q) ? '' : 'none';
+      async function deleteChapter(chapterId, seriesId) {
+        if (!confirm("Xóa chương này?")) return;
+        if (adminAuthorized) {
+          const res = await apiFetch(`/api/v1/admin/chapters/${chapterId}`, { method: "DELETE" });
+          if (res?.ok) {
+            showToast("Đã xóa chương!", "success");
+            await loadChaptersForSelectedSeries();
+            return syncAllData();
+          }
+          return showToast(res?.error?.message || "Không thể xóa chương.", "error");
+        }
+        chaptersMap[seriesId] = (chaptersMap[seriesId] || []).filter(c => c.id !== chapterId);
+        localStorage.setItem("nebula_admin_chapters", JSON.stringify(chaptersMap));
+        renderChapterTable();
+        showToast("Đã xóa chương!", "info");
+      }
+
+      async function loadReports() {
+        const status = document.getElementById("reportStatusFilter").value;
+        const tbody = document.getElementById("moderationTableBody");
+        if (!adminAuthorized) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#98a1b8; padding:28px;">Kết nối ADMIN_API_KEY để xem báo cáo vi phạm từ D1.</td></tr>`;
+          return;
+        }
+        const res = await apiFetch(`/api/v1/admin/reports?status=${encodeURIComponent(status)}`);
+        const items = res?.data || [];
+        tbody.innerHTML = items.length
+          ? items.map(r => `
+              <tr>
+                <td>#${r.id}</td>
+                <td>${r.comment_id ? `Bình luận #${r.comment_id}` : `Truyện: ${escapeHtml(r.series_title || r.series_id)}`}</td>
+                <td>
+                  <div><strong>Lý do:</strong> ${escapeHtml(r.reason)}</div>
+                  ${r.comment_body ? `<div style="color:#98a1b8; font-size:0.8rem; margin-top:4px;">"${escapeHtml(r.comment_body)}"</div>` : ""}
+                </td>
+                <td><span class="badge ${r.status === "open" ? "badge-danger" : "badge-success"}">${escapeHtml(r.status)}</span></td>
+                <td style="white-space:nowrap;">
+                  ${r.comment_id ? `<button class="btn btn-danger btn-sm" onclick="handleReport(${r.id}, 'resolved', true)">Ẩn BL &amp; Xử lý</button>` : ""}
+                  <button class="btn btn-ghost btn-sm" onclick="handleReport(${r.id}, 'resolved', false)">Đã xử lý</button>
+                  <button class="btn btn-ghost btn-sm" onclick="handleReport(${r.id}, 'dismissed', false)">Bỏ qua</button>
+                </td>
+              </tr>`).join("")
+          : `<tr><td colspan="5" style="text-align:center; color:#98a1b8; padding:28px;">Không có báo cáo nào ở trạng thái này.</td></tr>`;
+      }
+
+      async function handleReport(id, status, hideComment) {
+        const res = await apiFetch(`/api/v1/admin/reports/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status, hideComment })
         });
+        if (res?.ok) {
+          showToast(hideComment ? "Đã ẩn bình luận và xử lý báo cáo!" : "Đã cập nhật trạng thái báo cáo!", "success");
+          syncAllData();
+        } else {
+          showToast(res?.error?.message || "Không thể xử lý báo cáo.", "error");
+        }
       }
 
-      function runScraper() {
-        const url = document.getElementById('scrapeUrl').value.trim();
-        const log = document.getElementById('scrapeLog');
-        if (!url) { alert('Vui lòng nhập URL nguồn!'); return; }
-        log.style.display = 'block';
-        log.textContent = `[${new Date().toLocaleTimeString()}] 🚀 Kết nối bảo mật thành công tới: ${url}\n`;
-        setTimeout(() => {
-          log.textContent += `[${new Date().toLocaleTimeString()}] 🔍 Trích xuất tiêu đề, tác giả, nhiều thể loại và danh sách chương thành công...\n`;
-          setTimeout(() => {
-            log.textContent += `[${new Date().toLocaleTimeString()}] 📥 Tải các trang ảnh, tối ưu cover và đồng bộ lên R2 Storage hoàn tất...\n`;
-            log.textContent += `[${new Date().toLocaleTimeString()}] ✅ Đã import bộ truyện mới vào hệ thống Database thành công!`;
-            
-            seriesList.unshift({
-              id: seriesList.length + 1,
-              title: "Truyện quét: " + url.replace(/^https?:\/\//, "").split("/")[0],
-              author: "Nguồn bên ngoài",
-              genres: ["Fantasy", "Phiêu lưu"],
-              status: "Đang ra",
-              chapters: 15
-            });
-            renderAll();
-            alert('Quét và copy truyện thành công vào danh mục!');
-          }, 1200);
-        }, 1000);
+      async function refreshLeaderboard() {
+        if (!adminAuthorized) return showToast("Cần kết nối Admin API để làm mới BXH.", "error");
+        const res = await apiFetch("/api/v1/admin/leaderboard/refresh", { method: "POST" });
+        if (res?.ok) {
+          showToast("Đã tính lại snapshot BXH tuần/tháng/tất cả!", "success");
+        } else {
+          showToast(res?.error?.message || "Lỗi làm mới BXH.", "error");
+        }
       }
 
-      // Initialize all data tables and panels on load
-      renderAll();
+      async function runImport() {
+        const url = document.getElementById("scrapeUrl").value.trim();
+        const rawJson = document.getElementById("manifestJsonInput").value.trim();
+        const log = document.getElementById("scrapeLog");
+        if (!url && !rawJson) return showToast("Vui lòng nhập URL Manifest hoặc dán JSON!", "error");
+
+        let payload;
+        if (rawJson) {
+          try {
+            payload = JSON.parse(rawJson);
+          } catch {
+            return showToast("JSON Manifest không đúng định dạng!", "error");
+          }
+        } else {
+          payload = { url };
+        }
+
+        log.style.display = "block";
+        log.textContent = `[${new Date().toLocaleTimeString()}] 🚀 Đang gửi yêu cầu import tới /api/v1/admin/import...\n`;
+
+        if (!adminAuthorized) {
+          log.textContent += `[${new Date().toLocaleTimeString()}] ❌ Chưa kết nối Admin API Key. Không thể ghi vào D1.`;
+          return showToast("Cần kết nối Admin API Key để import!", "error");
+        }
+
+        const res = await apiFetch("/api/v1/admin/import", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        if (res?.ok && res.data) {
+          log.textContent += `[${new Date().toLocaleTimeString()}] ✅ Import thành công từ nguồn: ${res.data.sourceId}\n`;
+          log.textContent += `[${new Date().toLocaleTimeString()}] 📚 Đã đồng bộ ${res.data.importedSeries} truyện và ${res.data.importedChapters} chương.`;
+          showToast("Import manifest thành công!", "success");
+          syncAllData();
+        } else {
+          log.textContent += `[${new Date().toLocaleTimeString()}] ❌ Lỗi: ${res?.error?.message || "Không thể import."}`;
+          showToast(res?.error?.message || "Import thất bại.", "error");
+        }
+      }
+
+      syncAllData();
     </script>
   </body>
 </html>

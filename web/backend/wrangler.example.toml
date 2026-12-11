@@ -18,5 +18,5 @@ GOOGLE_CLIENT_ID     = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
 GOOGLE_REDIRECT_URI  = "https://YOUR_DOMAIN/auth/google/callback"
 ALLOWED_ORIGIN       = "https://YOUR_DOMAIN"
 # Dat GOOGLE_CLIENT_SECRET bang `wrangler secret put GOOGLE_CLIENT_SECRET`
-# Dat SESSION_SECRET  bang `wrangler secret put SESSION_SECRET`
+# Dat ADMIN_API_KEY        bang `wrangler secret put ADMIN_API_KEY`
 # Khong ghi secret vao file nay.
