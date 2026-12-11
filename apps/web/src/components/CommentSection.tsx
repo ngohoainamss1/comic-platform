@@ -77,6 +77,12 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
   const [loading, setLoading] = useState(true);
   const [content, setContent] = useState('');
   const [selectedMeme, setSelectedMeme] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const showError = (msg: string) => {
+    setActionError(msg);
+    window.setTimeout(() => setActionError(null), 4000);
+  };
 
   // Trạng thái trả lời (Reply)
   const [replyingToCommentId, setReplyingToCommentId] = useState<number | null>(null);
@@ -154,7 +160,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       loadComments();
       window.dispatchEvent(new CustomEvent('comic:comment-posted'));
     } catch (err) {
-      alert((err as Error).message || 'Không thể đăng bình luận.');
+      showError((err as Error).message || 'Không thể đăng bình luận.');
     }
   };
 
@@ -183,7 +189,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       loadComments();
       window.dispatchEvent(new CustomEvent('comic:comment-posted'));
     } catch (err) {
-      alert((err as Error).message || 'Không thể gửi trả lời.');
+      showError((err as Error).message || 'Không thể gửi trả lời.');
     }
   };
 
@@ -216,7 +222,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
       await deleteComment(commentId);
       loadComments();
     } catch (err) {
-      alert((err as Error).message || 'Không thể xóa.');
+      showError((err as Error).message || 'Không thể xóa.');
     }
   };
 
@@ -293,13 +299,18 @@ export const CommentSection: React.FC<CommentSectionProps> = ({
                 <Smile className="w-4 h-4 text-amber-400" /> Meme / Emoji
               </button>
 
-              <button
-                type="submit"
-                disabled={(!content.trim() && !selectedMeme) || !currentUser}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:brightness-110 disabled:opacity-40 text-xs font-bold text-white flex items-center gap-1.5 shadow-md shadow-rose-500/20 transition"
-              >
-                <Send className="w-3.5 h-3.5" /> Gửi
-              </button>
+              <div className="flex items-center gap-2">
+                {actionError && (
+                  <span className="text-[11px] font-semibold text-rose-400">{actionError}</span>
+                )}
+                <button
+                  type="submit"
+                  disabled={(!content.trim() && !selectedMeme) || !currentUser}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:brightness-110 disabled:opacity-40 text-xs font-bold text-white flex items-center gap-1.5 shadow-md shadow-rose-500/20 transition"
+                >
+                  <Send className="w-3.5 h-3.5" /> Gửi
+                </button>
+              </div>
             </div>
           </div>
         </div>

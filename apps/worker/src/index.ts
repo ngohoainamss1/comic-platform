@@ -23,7 +23,32 @@ app.use(
   })
 );
 
-app.get('/health', (c) => c.json({ status: 'ok', service: 'comic-edge-worker', timestamp: new Date().toISOString() }));
+app.use('*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Frame-Options', 'DENY');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+});
+
+app.get('/health', async (c) => {
+  let dbOk = false;
+  try {
+    const db = getDb(c.env);
+    await db.execute('SELECT 1');
+    dbOk = true;
+  } catch {
+    dbOk = false;
+  }
+  return c.json(
+    {
+      status: dbOk ? 'ok' : 'degraded',
+      service: 'comic-edge-worker',
+      db: dbOk ? 'connected' : 'error',
+      timestamp: new Date().toISOString(),
+    },
+    dbOk ? 200 : 503
+  );
+});
 
 app.get('/sitemap.xml', async (c) => {
   try {

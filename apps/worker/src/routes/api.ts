@@ -5,6 +5,10 @@ import { getDb } from '../db/client';
 import { ensureSchemaMigrated } from '../db/migrate';
 import { signImageUrl } from '../utils/crypto';
 
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 async function resolveCoverUrl(db: any, env: Env, comicId: number, cf: string, cg: string, ttl: number): Promise<string> {
   if (cf) {
     return await signImageUrl(cf, env.HMAC_SECRET_KEY, ttl, cg);
@@ -105,8 +109,8 @@ apiRoutes.get('/comics', async (c) => {
     const args: InValue[] = [];
 
     if (q) {
-      conditions.push('(c.title LIKE ? OR c.alt_titles LIKE ?)');
-      const keyword = `%${q}%`;
+      conditions.push("(c.title LIKE ? ESCAPE '\\' OR c.alt_titles LIKE ? ESCAPE '\\')");
+      const keyword = `%${escapeLike(q)}%`;
       args.push(keyword, keyword);
     }
     if (status === 'ongoing' || status === 'completed') {
@@ -125,12 +129,12 @@ apiRoutes.get('/comics', async (c) => {
       args.push(translatorSlug);
     }
     if (character) {
-      conditions.push('c.characters LIKE ?');
-      args.push(`%${character}%`);
+      conditions.push("c.characters LIKE ? ESCAPE '\\'");
+      args.push(`%${escapeLike(character)}%`);
     }
     if (doujinshi) {
-      conditions.push('c.doujinshi LIKE ?');
-      args.push(`%${doujinshi}%`);
+      conditions.push("c.doujinshi LIKE ? ESCAPE '\\'");
+      args.push(`%${escapeLike(doujinshi)}%`);
     }
     for (const slug of incSlugs) {
       conditions.push(
@@ -176,21 +180,43 @@ apiRoutes.get('/comics', async (c) => {
     });
 
     const ttl = Number(c.env.IMAGE_TOKEN_TTL_SECONDS || 900);
+    const comicIds = listRes.rows.map((r) => Number(r.id)).filter(Number.isFinite);
+    const latestChaptersMap = new Map<number, Array<{ id: number; chapter_number: number; title: string; created_at: string }>>();
+
+    if (comicIds.length > 0) {
+      const placeholders = comicIds.map(() => '?').join(',');
+      const batchChRes = await db.execute({
+        sql: `
+          SELECT id, comic_id, chapter_number, title, created_at
+          FROM (
+            SELECT id, comic_id, chapter_number, title, created_at,
+                   ROW_NUMBER() OVER (PARTITION BY comic_id ORDER BY chapter_number DESC) AS rn
+            FROM chapters
+            WHERE comic_id IN (${placeholders})
+          )
+          WHERE rn <= 2
+          ORDER BY comic_id ASC, chapter_number DESC
+        `,
+        args: comicIds,
+      });
+      for (const r of batchChRes.rows) {
+        const cid = Number(r.comic_id);
+        if (!latestChaptersMap.has(cid)) latestChaptersMap.set(cid, []);
+        latestChaptersMap.get(cid)!.push({
+          id: Number(r.id),
+          chapter_number: Number(r.chapter_number),
+          title: String(r.title || ''),
+          created_at: String(r.created_at || ''),
+        });
+      }
+    }
+
     const items = await Promise.all(
       listRes.rows.map(async (row) => {
         const cf = String(row.cover_file_id || '');
         const cg = String(row.cover_gh_path || '');
         const comicId = Number(row.id);
-        const chRes = await db.execute({
-          sql: `SELECT id, chapter_number, title, created_at FROM chapters WHERE comic_id = ? ORDER BY chapter_number DESC LIMIT 2`,
-          args: [comicId]
-        });
-        const latestChapters = chRes.rows.map(r => ({
-          id: Number(r.id),
-          chapter_number: Number(r.chapter_number),
-          title: String(r.title || ''),
-          created_at: String(r.created_at || '')
-        }));
+        const latestChapters = latestChaptersMap.get(comicId) || [];
 
         return {
           id: comicId,
