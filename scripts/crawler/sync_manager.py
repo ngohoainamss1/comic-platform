@@ -207,8 +207,22 @@ def ensure_watchlist_schema(db_state: dict):
         )
         """,
     )
+    db_exec(
+        db_state,
+        """
+        CREATE TABLE IF NOT EXISTS translators (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL
+        )
+        """,
+    )
     try:
         db_exec(db_state, "ALTER TABLE comics ADD COLUMN author_id INTEGER DEFAULT NULL")
+    except Exception:
+        pass
+    try:
+        db_exec(db_state, "ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL")
     except Exception:
         pass
     try:
@@ -656,9 +670,23 @@ GENRE_ALIAS_MAP: dict[str, tuple[str, str]] = {
 }
 
 
+_GENRE_ID_CACHE: dict[str, int] = {}
+
+
 def sync_comic_genres(db_state: dict, comic_id: int, raw_genres: list[str]):
     if not raw_genres:
         return
+    if not _GENRE_ID_CACHE:
+        try:
+            for r in db_exec(db_state, "SELECT id, slug, lower(name) FROM genres").rows:
+                gid = int(r[0])
+                _GENRE_ID_CACHE[f"slug:{r[1]}"] = gid
+                _GENRE_ID_CACHE[f"name:{r[2]}"] = gid
+        except Exception:
+            pass
+
+    pairs: list[tuple[str, str]] = []
+    seen_slugs: set[str] = set()
     for raw_genre in raw_genres:
         clean_name = re.sub(r"\s+", " ", (raw_genre or "")).strip(" ,;-|#")
         if not clean_name:
@@ -670,18 +698,43 @@ def sync_comic_genres(db_state: dict, comic_id: int, raw_genres: list[str]):
             g_slug, canonical_name = GENRE_ALIAS_MAP[raw_slug]
         else:
             g_slug, canonical_name = raw_slug, clean_name
-        db_exec(db_state, "INSERT OR IGNORE INTO genres (slug, name) VALUES (?, ?)", [g_slug, canonical_name])
-        g_row = db_exec(
+        if g_slug not in seen_slugs:
+            seen_slugs.add(g_slug)
+            pairs.append((g_slug, canonical_name))
+
+    if not pairs:
+        return
+
+    missing = [
+        (g_slug, canonical_name)
+        for g_slug, canonical_name in pairs
+        if f"slug:{g_slug}" not in _GENRE_ID_CACHE and f"name:{canonical_name.lower()}" not in _GENRE_ID_CACHE
+    ]
+    if missing:
+        db_batch(
             db_state,
-            "SELECT id FROM genres WHERE slug = ? OR lower(name) = lower(?) LIMIT 1",
-            [g_slug, canonical_name],
-        ).rows
-        if g_row:
-            db_exec(
+            [("INSERT OR IGNORE INTO genres (slug, name) VALUES (?, ?)", [gs, cn]) for gs, cn in missing],
+        )
+        for gs, cn in missing:
+            g_row = db_exec(
                 db_state,
-                "INSERT OR IGNORE INTO comic_genres (comic_id, genre_id) VALUES (?, ?)",
-                [comic_id, int(g_row[0][0])],
+                "SELECT id FROM genres WHERE slug = ? OR lower(name) = lower(?) LIMIT 1",
+                [gs, cn],
+            ).rows
+            if g_row:
+                gid = int(g_row[0][0])
+                _GENRE_ID_CACHE[f"slug:{gs}"] = gid
+                _GENRE_ID_CACHE[f"name:{cn.lower()}"] = gid
+
+    link_stmts: list[tuple[str, list]] = []
+    for gs, cn in pairs:
+        gid = _GENRE_ID_CACHE.get(f"slug:{gs}") or _GENRE_ID_CACHE.get(f"name:{cn.lower()}")
+        if gid is not None:
+            link_stmts.append(
+                ("INSERT OR IGNORE INTO comic_genres (comic_id, genre_id) VALUES (?, ?)", [comic_id, gid])
             )
+    if link_stmts:
+        db_batch(db_state, link_stmts)
 
 
 
@@ -740,19 +793,19 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         if not old_alt and detail.alt_titles:
             updates.append("alt_titles = ?")
             params.append(detail.alt_titles)
-        if author_id is not None and not old_author_id:
+        if author_id is not None and (not old_author_id):
             updates.append("author_id = ?")
             params.append(author_id)
-        if translator_id is not None and not old_translator_id:
+        if translator_id is not None and (not old_translator_id or "trang dịch giả" in old_translator.lower() or len(old_translator) > 60):
             updates.append("translator_id = ?")
             params.append(translator_id)
-        if translator and not old_translator:
+        if translator and (not old_translator or "trang dịch giả" in old_translator.lower() or len(old_translator) > 60):
             updates.append("translator = ?")
             params.append(translator)
-        if doujinshi and doujinshi != old_doujinshi:
+        if doujinshi != old_doujinshi and (doujinshi or "tác giả:" in old_doujinshi.lower() or len(old_doujinshi) > 100):
             updates.append("doujinshi = ?")
             params.append(doujinshi)
-        if characters and characters != old_characters:
+        if characters != old_characters and (characters or "trang chủ" in old_characters.lower() or "tác giả:" in old_characters.lower() or len(old_characters) > 120):
             updates.append("characters = ?")
             params.append(characters)
         if likes_count > 0:
@@ -968,19 +1021,25 @@ def _process_job(
 
 
 def is_chapter_url(url: str) -> bool:
-    low = url.lower()
-    return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
+    low = urlparse(url).path.lower().rstrip("/")
+    last_seg = low.split("/")[-1] if "/" in low else low
+    return bool(
+        re.search(r"(?:^|/)(?:chap|chuong|chapter|part|phan|tap|ep)[-_]?\d+|(?:^|/)oneshot(?:$|[-_])", last_seg)
+        or any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/part-", "/phan-", "/tap-", "/ep-", "/oneshot"))
+    )
 
 
 def is_comic_detail_url(url: str) -> bool:
+    if is_chapter_url(url):
+        return False
     parsed = urlparse(url)
     path = parsed.path.rstrip("/")
     parts = [p for p in path.split("/") if p]
     if not parts:
         return False
-    if parts[0].lower() in {"danh-sach", "truyen-tranh", "the-loai", "genres", "search", "browse", "ranking", "library", "admin"}:
+    if parts[0].lower() in {"danh-sach", "truyen-tranh", "the-loai", "genres", "search", "browse", "ranking", "library", "admin", "authors", "translators", "characters", "doujinshi"}:
         return False
-    return len(parts) >= 2 and any(k in parts[0].lower() for k in ("truyen-hentai", "manga", "truyen", "comic"))
+    return len(parts) == 2 and any(k in parts[0].lower() for k in ("truyen-hentai", "manga", "truyen", "comic"))
 
 
 def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT, fix_chapters: list[float] | None = None, force: bool = False):
@@ -1018,14 +1077,14 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
         target_scan_url = comic_url
         if is_chapter_url(comic_url):
             specific_chap_url = comic_url
-            match_c = re.search(r"(?:chap(?:ter)?|chương|c)[-_]?(\d+(?:\.\d+)?)", comic_url, re.IGNORECASE)
+            match_c = re.search(r"(?:chap(?:ter)?|chương|chuong|phần|phan|part|tập|tap|ep|c)[-_]?(\d+(?:\.\d+)?)", comic_url, re.IGNORECASE)
             if match_c:
                 specific_chap_num = float(match_c.group(1))
             else:
                 specific_chap_num = 1.0
             parsed_u = urlparse(comic_url)
             parts = parsed_u.path.rstrip("/").split("/")
-            if len(parts) > 1 and any(k in parts[-1].lower() for k in ("chap", "chuong", "chapter", "oneshot")):
+            if len(parts) > 1 and any(k in parts[-1].lower() for k in ("chap", "chuong", "chapter", "part", "phan", "tap", "ep", "oneshot")):
                 parent_path = "/".join(parts[:-1])
                 target_scan_url = f"{parsed_u.scheme}://{parsed_u.netloc}{parent_path}"
 
@@ -1149,7 +1208,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             else:
                 parsed = urlparse(single_comic_url)
                 origin = f"{parsed.scheme}://{parsed.netloc}"
-                is_detail = is_comic_detail_url(single_comic_url)
+                is_detail = is_comic_detail_url(single_comic_url) or is_chapter_url(single_comic_url)
 
                 sources = db_exec(
                     db_state,
@@ -1174,29 +1233,41 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 else:
                     print(f"[Catalog Crawl] Phát hiện URL trang chủ/danh mục ({single_comic_url}), tiến hành quét và cào toàn bộ truyện từ website...")
                     adapter = get_adapter(base_url, feed_url)
-                    all_comic_urls = []
-                    for page in range(1, 25):
-                        catalog_url = f"{origin}/danh-sach?page={page}" if page > 1 else f"{origin}/danh-sach"
+                    base_listing = single_comic_url.rstrip("/")
+                    if parsed.path.strip("/") == "":
+                        base_listing = f"{origin}/danh-sach"
+                    all_comic_urls: list[str] = []
+                    seen_catalog_urls: set[str] = set()
+                    for page in range(1, 500):
+                        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.35:
+                            print("  [Catalog Crawl] Đạt ngưỡng thời gian quét danh mục, chuyển sang xử lý hàng đợi chương...")
+                            break
+                        sep = "&" if "?" in base_listing else "?"
+                        catalog_url = f"{base_listing}{sep}page={page}" if page > 1 else base_listing
                         try:
                             print(f"  [Đang quét trang {page}] {catalog_url}")
                             html = adapter._get(catalog_url, referer=origin)
                             soup = BeautifulSoup(html, "html.parser")
-                            links = soup.select("a[href*='/truyen-hentai/'], a[href*='/manga/'], a[href*='/truyen/']")
-                            found = 0
+                            links = soup.select("a[href*='/truyen-hentai/'], a[href*='/manga/'], a[href*='/truyen/'], a[href*='/comic/']")
+                            found_new = 0
                             for a in links:
-                                href = adapter._normalize_url(a.get("href", ""), catalog_url)
-                                if is_comic_detail_url(href) and href not in all_comic_urls:
+                                href = adapter._normalize_url(a.get("href", ""), catalog_url).split("#")[0].split("?")[0]
+                                if is_comic_detail_url(href) and href not in seen_catalog_urls:
+                                    seen_catalog_urls.add(href)
                                     all_comic_urls.append(href)
-                                    found += 1
-                            print(f"    -> Tìm thấy {found} bộ truyện.")
-                            if found == 0 and page > 1:
+                                    found_new += 1
+                            print(f"    -> Tìm thấy {found_new} bộ truyện mới.")
+                            if found_new == 0 and page > 1:
                                 break
                         except Exception as e:
                             print(f"    [Lỗi quét trang {page}]: {e}")
                             break
-                    
+
                     print(f"[Catalog Crawl] Tổng cộng thu thập được {len(all_comic_urls)} bộ truyện. Đang thêm vào hàng đợi cào...")
                     for c_url in all_comic_urls:
+                        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.6:
+                            print("[Catalog Crawl] Chuyển sang giai đoạn xử lý chương theo Time-Budget.")
+                            break
                         try:
                             scan_comic_url(src_id, base_url, feed_url, c_url)
                         except Exception as e:

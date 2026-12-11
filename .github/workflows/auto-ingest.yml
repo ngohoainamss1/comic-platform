@@ -41,8 +41,12 @@ jobs:
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
         run: |
           COMIC_URL="${{ github.event.inputs.comic_url }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export CRAWLER_MAX_RUNTIME_SECONDS=18000
+            export CRAWLER_BATCH_LIMIT=500
+          fi
           if [ -z "$COMIC_URL" ]; then
-            python -m scripts.crawler.sync_manager --comic-url "https://vinahentai.love/danh-sach"
+            python -m scripts.crawler.sync_manager --mode auto
           else
             python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL"
           fi
