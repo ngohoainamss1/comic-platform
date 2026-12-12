@@ -77,6 +77,26 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             return f"https:{raw_url}"
         return urljoin(page_url, raw_url)
 
+    def _clean_meta_value(self, val: str) -> str:
+        if not val:
+            return ""
+        for label in ["dịch giả", "translator", "tác giả", "author", "thể loại", "genres", "tình trạng", "status", "cập nhật", "updated", "tổng quan", "views", "lượt xem", "theo dõi", "doujinshi", "nhân vật"]:
+            idx = val.lower().find(label)
+            if idx > 0:
+                val = val[:idx].strip(" ,;-|#/")
+        val = re.sub(r"\s+", " ", val).strip(" ,;-|#/")
+        low = val.lower()
+        junk_tokens = [
+            "trang chủ", "thể loại", "tổng quan", "đọc từ đầu", "danh sách",
+            "cập nhật", "tình trạng", "theo dõi", "chia sẻ", "bình luận",
+            "thông tin", "nội dung", "giới thiệu", "chương", "chap", "http", "www"
+        ]
+        if len(val) > 50 or any(t in low for t in junk_tokens):
+            return ""
+        if low in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", ""}:
+            return ""
+        return val
+
     def _get(self, url: str, referer: str = "", extra_headers: dict | None = None) -> str:
         origin = self._origin_of(url)
         referer_candidates = []
@@ -139,18 +159,13 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         raise RuntimeError(f"GET thất bại ({url}): {last_err}")
 
     def fetch_latest_updates(self) -> list[ComicSummary]:
-        low_feed = self.feed_url.lower().rstrip("/")
-        is_listing = any(
-            low_feed.endswith(p)
-            for p in ("/danh-sach", "/truyen-tranh", "/moi-cap-nhat", "/hot", "/full")
-        ) or ("/genres/" in low_feed or "/the-loai/" in low_feed or "?page=" in low_feed)
-        if "/truyen-hentai/" in low_feed and not is_listing:
+        if "/truyen-tranh/" in self.feed_url:
             return [ComicSummary(title="", url=self.feed_url)]
 
-        if self.feed_url.endswith(".xml") or "rss" in low_feed or "feed" in low_feed:
+        if self.feed_url.endswith(".xml") or "rss" in self.feed_url or "feed" in self.feed_url:
             feed = feedparser.parse(self.feed_url)
             items: list[ComicSummary] = []
-            for entry in feed.entries[:50]:
+            for entry in feed.entries[:30]:
                 title = entry.get("title", "").strip()
                 link = entry.get("link", "").strip()
                 if title and link:
@@ -170,7 +185,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 continue
 
             href = self._normalize_url(link_el.get("href", ""), self.feed_url)
-            title = (title_el.get_text(" ", strip=True) if title_el else link_el.get("title", "")).strip()
+            title = (title_el.get_text(strip=True) if title_el else link_el.get("title", "")).strip()
             cover = ""
             if img_el:
                 raw_cov = (
@@ -187,52 +202,18 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 seen_urls.add(href)
                 results.append(ComicSummary(title=title, url=href, cover_url=cover))
 
-        if not results:
-            # Support modern Tailwind / Next / React Router card layouts (e.g. vinahentai.love)
-            chap_seg_re = re.compile(r"/(?:chap|chuong|chapter|part|phan|tap|ep)[-_]?\d+|/oneshot", re.IGNORECASE)
-            for a in soup.select("a[href*='/truyen-hentai/'], a[href*='/manga/'], a[href*='/truyen/'], a[href*='/comic/']"):
-                href = self._normalize_url(a.get("href", ""), self.feed_url)
-                if not href or href in seen_urls:
-                    continue
-                parsed_href = urlparse(href)
-                parts = [p for p in parsed_href.path.rstrip("/").split("/") if p]
-                if len(parts) != 2 or chap_seg_re.search(parsed_href.path):
-                    continue
-                title_el = a.select_one("h3, h2, .title, .comic-title, [class*='line-clamp']")
-                title = (
-                    title_el.get_text(" ", strip=True)
-                    if title_el
-                    else (a.get("title") or a.get("aria-label") or a.get_text(" ", strip=True))
-                ).strip()
-                if not title:
-                    continue
-                img_el = a.select_one("img")
-                cover = ""
-                if img_el:
-                    raw_cov = (
-                        img_el.get("data-full-src")
-                        or img_el.get("data-original")
-                        or img_el.get("data-src")
-                        or img_el.get("src")
-                        or ""
-                    )
-                    if raw_cov and not raw_cov.startswith("data:"):
-                        cover = self._normalize_url(raw_cov, self.feed_url)
-                seen_urls.add(href)
-                results.append(ComicSummary(title=title, url=href, cover_url=cover))
-
-        return results[:80]
+        return results[:30]
 
     def _parse_chapter_entries(self, soup: BeautifulSoup, page_url: str) -> list[ChapterInfo]:
         chapters: list[ChapterInfo] = []
         seen_nums: set[float] = set()
 
         chapter_links = soup.select(
-            "a[aria-label*='Đọc chương'], "
-            ".chapter-list a, .list-chapter a, #list-chapter a, "
-            ".list_chapter a, .works-chapter-list a, .box-list-chapter a, "
-            ".row-content-chapter a, .wp-manga-chapter a, ul.chapters a, .episode-list a, "
-            "#nt_listchapter nav ul li.row:not(.heading) .chapter a, #nt_listchapter .chapter a"
+            "#nt_listchapter nav ul li.row:not(.heading) .chapter a, "
+            "#nt_listchapter .chapter a, #list-chapter a, .list-chapter a, "
+            ".list_chapter a, .chapter-list a, .works-chapter-list a, "
+            ".box-list-chapter a, .row-content-chapter a, .wp-manga-chapter a, "
+            "ul.chapters a, .episode-list a"
         )
         if not chapter_links:
             chapter_links = [
@@ -240,7 +221,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 for a in soup.select("a[href]")
                 if any(
                     k in (a.get("href") or "").lower()
-                    for k in ("/chuong", "/chapter", "/chap", "/part", "/phan", "/oneshot")
+                    for k in ("/chuong-", "/chapter-", "chap-", "chap_", "-chuong-", "/oneshot", "oneshot")
                 )
             ]
 
@@ -249,49 +230,21 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             text = a.get_text(" ", strip=True)
             low_text = text.lower()
             low_href = href.lower()
-            if low_text in {"đọc ngay", "đọc từ đầu", "đọc mới nhất"}:
-                continue
 
             num = None
             if "oneshot" in low_text or "oneshot" in low_href:
                 num = 1.0
             else:
-                match = re.search(r"(?:chap(?:ter)?|chương|chuong|phần|phan|part|tập|tap|ep|c)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
+                match = re.search(r"(?:chap(?:ter)?|chương|c)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
                 if not match:
-                    match = re.search(r"(?:chuong|chapter|chap|phan|part|tap|ep|c)[-_]?\s*(\d+(?:\.\d+)?)", href, re.IGNORECASE)
-                if not match:
-                    match = re.search(r"(\d+(?:\.\d+)?)", text)
-                if not match:
-                    match = re.search(r"(\d+(?:\.\d+)?)", href)
+                    match = re.search(r"(?:chuong|chapter|chap|c)[-_]?(\d+(?:\.\d+)?)", href, re.IGNORECASE)
                 if match:
                     num = float(match.group(1))
 
             if num is not None and href:
                 if num not in seen_nums:
                     seen_nums.add(num)
-                    span = a.select_one("span[class*='text-txt-primary'], .chapter-title")
-                    if span:
-                        cleaned_title = re.sub(r"\s+", " ", span.get_text(" ", strip=True)).strip()
-                    else:
-                        raw_title = text.split("\n")[0].strip()
-                        if not raw_title or raw_title.lower() in {"đọc từ đầu", "đọc mới nhất", "đọc ngay"}:
-                            raw_title = f"Chapter {num:g}"
-                        cleaned_title = re.sub(r"\s+\d{1,3}(?:[.,]\d{3})+\b.*$", "", raw_title)
-                        cleaned_title = re.sub(
-                            r"\s+\d+\s+(?:tháng|ngày|giờ|phút|tuần|năm|giây|views?|lượt xem).*$",
-                            "",
-                            cleaned_title,
-                            flags=re.IGNORECASE,
-                        )
-                        # Only strip trailing view count if it appears AFTER a chapter keyword + number (e.g. "Chap 6 704" -> "Chap 6")
-                        cleaned_title = re.sub(
-                            rf"((?:chap(?:ter)?|chương|chuong|phần|phan|part|tập|tap|ep|c)\s*{num:g})\s+\d+$",
-                            r"\1",
-                            cleaned_title,
-                            flags=re.IGNORECASE,
-                        ).strip()
-
-                    chap_title = cleaned_title or f"Chapter {num:g}"
+                    chap_title = text.split("\n")[0].strip() if text else f"Chapter {num:g}"
                     chapters.append(ChapterInfo(chapter_number=num, title=chap_title, url=href))
 
         for opt in soup.select("select.select-chapter option, .chapter-nav select option, select[name*='chapter'] option"):
@@ -302,7 +255,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             text = opt.get_text(" ", strip=True)
             match = re.search(r"(?:chap(?:ter)?|chương)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
             if not match:
-                match = re.search(r"(?:chuong|chapter|chap)[-_]?\s*(\d+(?:\.\d+)?)", href, re.IGNORECASE)
+                match = re.search(r"(?:chuong|chapter|chap)[-_]?(\d+(?:\.\d+)?)", href, re.IGNORECASE)
             if match and href:
                 num = float(match.group(1))
                 if num not in seen_nums:
@@ -359,90 +312,18 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 continue
         return []
 
-    def _clean_meta_items(self, raw_items: list[str], extra_skip: set[str] | None = None) -> str:
-        skip = {
-            "đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "none", "-", "",
-            "trang dịch giả", "xem thêm", "cùng tác giả",
-        }
-        if extra_skip:
-            skip |= extra_skip
-        cleaned: list[str] = []
-        seen: set[str] = set()
-        for item in raw_items:
-            val = re.sub(r"\s+", " ", (item or "")).strip(" ,;-|#/")
-            # Strip trailing badge count separated by space (e.g. "manbou syoten 2" -> "manbou syoten")
-            val = re.sub(r"\s+\d+$", "", val).strip()
-            low = val.lower()
-            if not val or len(val) > 80 or low in skip or low in seen:
-                continue
-            if any(bad in low for bad in ("trang chủ", "tổng quan", "danh sách chương", "đọc từ đầu", "theo dõi (")):
-                continue
-            seen.add(low)
-            cleaned.append(val)
-        return ", ".join(cleaned)
-
-    def _extract_react_router_genres(self, html: str) -> list[str]:
-        import json as _json
-        chunks: list[str] = []
-        for m in re.finditer(r'streamController\.enqueue\("((?:[^"\\]|\\.)*)"\)', html):
-            try:
-                chunks.append(_json.loads('"' + m.group(1) + '"'))
-            except Exception:
-                continue
-        if not chunks:
-            return []
-        full = "".join(chunks)
-        for line in full.splitlines():
-            if '"genreDisplayMap"' not in line:
-                continue
-            try:
-                arr = _json.loads(line)
-                if not isinstance(arr, list):
-                    continue
-                for idx, item in enumerate(arr):
-                    if item == "genreDisplayMap" and idx + 1 < len(arr) and isinstance(arr[idx + 1], dict):
-                        gmap = arr[idx + 1]
-                        genres: list[str] = []
-                        for val_idx in gmap.values():
-                            if isinstance(val_idx, int) and 0 <= val_idx < len(arr):
-                                g_name = str(arr[val_idx]).strip()
-                                if g_name and g_name not in genres:
-                                    genres.append(g_name)
-                        return genres
-            except Exception:
-                continue
-        return []
-
     def fetch_comic_metadata(self, comic_url: str) -> ComicDetail:
         html = self._get(comic_url, referer=self._origin_of(comic_url))
         soup = BeautifulSoup(html, "html.parser")
 
         title_el = soup.select_one("h1.title-detail, h1, .comic-title, .post-title")
-        title = title_el.get_text(" ", strip=True) if title_el else "Truyện Chưa Đặt Tên"
+        title = title_el.get_text(strip=True) if title_el else "Truyện Chưa Đặt Tên"
 
         alt_el = soup.select_one(".other-name, h2.other-name")
         alt_titles = alt_el.get_text(" ", strip=True) if alt_el else ""
 
-        description = ""
         desc_el = soup.select_one(".detail-content p, .detail-content, .description, .summary, #summary")
-        if desc_el:
-            description = desc_el.get_text(" ", strip=True)
-        if not description:
-            for h2 in soup.select("h2, h3"):
-                if "giới thiệu" in h2.get_text(strip=True).lower():
-                    container = h2.parent.parent if (h2.parent and h2.parent.parent) else h2.parent
-                    if container:
-                        parts = []
-                        for child in container.select("p, div"):
-                            if child == h2.parent or h2 in child.descendants:
-                                continue
-                            txt = re.sub(r"\s+", " ", child.get_text(" ", strip=True)).strip()
-                            if txt and txt.lower() not in {"giới thiệu", "không có mô tả", "chưa có mô tả"}:
-                                parts.append(txt)
-                                break
-                        if parts:
-                            description = parts[0]
-                    break
+        description = desc_el.get_text(" ", strip=True) if desc_el else ""
 
         cover_el = soup.select_one(
             ".detail-info .col-image img, .comic-cover img, .thumb img, .summary_image img, "
@@ -461,45 +342,22 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             if raw_cover and not raw_cover.startswith("data:"):
                 cover_url = self._normalize_url(raw_cover, comic_url)
 
-        # Parse structured label-value grid (e.g. vinahentai.love)
-        grid_cells: dict[str, object] = {}
-        grid = soup.select_one("div.grid.grid-cols-\\[auto_1fr\\]")
-        if grid:
-            children = grid.find_all(recursive=False)
-            for i in range(0, len(children) - 1, 2):
-                lbl = children[i].get_text(" ", strip=True).rstrip(":：").strip().lower()
-                if lbl:
-                    grid_cells[lbl] = children[i + 1]
+        status_el = soup.select_one(".status p.col-xs-8, .post-status .summary-content")
+        status_text = status_el.get_text(strip=True).lower() if status_el else ""
+        status = "completed" if ("hoàn thành" in status_text or "completed" in status_text) else "ongoing"
 
-        status_text = ""
-        if "tình trạng" in grid_cells:
-            status_text = grid_cells["tình trạng"].get_text(" ", strip=True).lower()
-        else:
-            status_el = soup.select_one(".status p.col-xs-8, .post-status .summary-content")
-            status_text = status_el.get_text(strip=True).lower() if status_el else ""
-        status = "completed" if any(k in status_text for k in ("hoàn thành", "completed", "full", "end")) else "ongoing"
-
-        raw_genres = self._extract_react_router_genres(html)
-        if not raw_genres and "thể loại" in grid_cells:
-            raw_genres = [
-                g.get_text(" ", strip=True)
-                for g in grid_cells["thể loại"].select("a")
-                if g.get_text(" ", strip=True)
-            ]
-        if not raw_genres:
-            genre_els = soup.select(
-                ".kind a, .genres a, .genre-list a, .category a, .categories a, "
+        raw_genres = [
+            g.get_text(" ", strip=True)
+            for g in soup.select(
+                ".kind p.col-xs-8 a, .kind .col-xs-8 a, li.kind a, .kind a, "
+                ".genres a, .genres-content a, .genre-list a, .category a, .categories a, "
+                ".tags a, .tag-list a, .list01 a, .list-tag a, "
                 ".list-info a[href*='the-loai'], .detail-info a[href*='the-loai'], "
-                ".comic-info a[href*='the-loai'], a[href*='/the-loai']"
+                ".comic-info a[href*='the-loai'], a[href*='/the-loai'], "
+                "a[href*='/genre/'], a[href*='/genres/'], a[href*='/tag/'], a[href*='/category/']"
             )
-            for g in genre_els:
-                href = (g.get("href") or "").lower()
-                if any(ex in href for ex in ("/tac-gia/", "/author/", "/dich-gia/", "/translator/", "/doujinshi/", "/characters/", "/character/")):
-                    continue
-                txt = g.get_text(" ", strip=True)
-                if txt:
-                    raw_genres.append(txt)
-
+            if g.get_text(" ", strip=True)
+        ]
         if not raw_genres:
             for row in soup.select(".list-info li, .detail-info li, .info-item, tr, .meta-data"):
                 txt = re.sub(r"\s+", " ", row.get_text(" ", strip=True))
@@ -525,93 +383,41 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         if not genres:
             print(f"[Cảnh báo thể loại] Không bóc tách được thể loại tại {comic_url}")
 
-        # Author
-        raw_authors: list[str] = []
-        if "tác giả" in grid_cells or "author" in grid_cells:
-            cell = grid_cells.get("tác giả") or grid_cells.get("author")
-            links = cell.select("a")
-            if links:
-                raw_authors = [a.get_text(" ", strip=True) for a in links]
-            else:
-                raw_authors = [p.strip() for p in re.split(r"[,;]", cell.get_text(" ", strip=True)) if p.strip()]
-        else:
-            author_els = soup.select(
-                ".author a, .detail-info a[href*='tac-gia'], a[href*='/tac-gia/'], a[href*='/author/'], a[href*='/authors/']"
-            )
-            raw_authors = [el.get_text(" ", strip=True) for el in author_els]
-            if not raw_authors:
-                for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
-                    txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-                    m_au = re.match(r"^(?:tác giả|author)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
-                    if m_au:
-                        raw_authors = [p.strip() for p in re.split(r"[,;]", m_au.group(1)) if p.strip()]
-                        break
-        author = self._clean_meta_items(raw_authors)
+        author = ""
+        author_el = soup.select_one(
+            ".author p.col-xs-8, .author .col-xs-8, .author-content, "
+            ".info-item .author, li.author p:last-child, "
+            ".detail-info a[href*='tac-gia'], a[href*='/tac-gia/'], a[href*='/author/'], "
+            "a[href*='/authors/']"
+        )
+        if author_el:
+            author = re.sub(r"\s+", " ", author_el.get_text(" ", strip=True)).strip()
+        if not author:
+            for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+                txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+                m_au = re.match(r"^(?:tác giả|author)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
+                if m_au:
+                    author = m_au.group(1).strip()
+                    break
+        author = self._clean_meta_value(author)
 
-        # Translator
-        raw_translators: list[str] = []
-        if "dịch giả" in grid_cells or "nhóm dịch" in grid_cells or "translator" in grid_cells:
-            cell = grid_cells.get("dịch giả") or grid_cells.get("nhóm dịch") or grid_cells.get("translator")
-            links = cell.select("a")
-            if links:
-                raw_translators = [a.get_text(" ", strip=True) for a in links]
-            else:
-                raw_translators = [p.strip() for p in re.split(r"[,;]", cell.get_text(" ", strip=True)) if p.strip()]
-        else:
-            translator_els = soup.select(
-                ".translator a, .detail-info a[href*='dich-gia'], a[href*='/dich-gia/'], a[href*='/translator/'], a[href*='/translators/']"
-            )
-            raw_translators = [el.get_text(" ", strip=True) for el in translator_els]
-            if not raw_translators:
-                for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
-                    txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-                    m_tr = re.match(r"^(?:dịch giả|nhóm dịch|translator)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
-                    if m_tr:
-                        raw_translators = [p.strip() for p in re.split(r"[,;]", m_tr.group(1)) if p.strip()]
-                        break
-        translator = self._clean_meta_items(raw_translators)
-
-        # Doujinshi / Parody
-        raw_doujinshi: list[str] = []
-        if "doujinshi" in grid_cells or "parody" in grid_cells:
-            cell = grid_cells.get("doujinshi") or grid_cells.get("parody")
-            links = cell.select("a")
-            if links:
-                raw_doujinshi = [a.get_text(" ", strip=True) for a in links]
-            else:
-                raw_doujinshi = [p.strip() for p in re.split(r"[,;]", cell.get_text(" ", strip=True)) if p.strip()]
-        else:
-            doujinshi_els = soup.select("a[href*='/doujinshi/'], .doujinshi a, .parody a")
-            raw_doujinshi = [el.get_text(" ", strip=True) for el in doujinshi_els]
-            if not raw_doujinshi:
-                for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
-                    txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-                    m_dj = re.match(r"^(?:doujinshi|parody)\s*[:：]\s*(.+)$", txt, re.IGNORECASE)
-                    if m_dj:
-                        raw_doujinshi = [p.strip() for p in re.split(r"[,;]", m_dj.group(1)) if p.strip()]
-                        break
-        doujinshi = self._clean_meta_items(raw_doujinshi)
-
-        # Characters
-        raw_chars: list[str] = []
-        if "nhân vật" in grid_cells or "character" in grid_cells or "characters" in grid_cells:
-            cell = grid_cells.get("nhân vật") or grid_cells.get("character") or grid_cells.get("characters")
-            links = cell.select("a")
-            if links:
-                raw_chars = [a.get_text(" ", strip=True) for a in links]
-            else:
-                raw_chars = [p.strip() for p in re.split(r"[,;]", cell.get_text(" ", strip=True)) if p.strip()]
-        else:
-            char_els = soup.select("a[href*='/characters/'], a[href*='/character/'], .characters a, .character a")
-            raw_chars = [el.get_text(" ", strip=True) for el in char_els]
-            if not raw_chars:
-                for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
-                    txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
-                    m_ch = re.match(r"^(?:nhân vật|characters?)\s*[:：]\s*(.+)$", txt, re.IGNORECASE)
-                    if m_ch:
-                        raw_chars = [p.strip() for p in re.split(r"[,;]", m_ch.group(1)) if p.strip()]
-                        break
-        characters = self._clean_meta_items(raw_chars)
+        translator = ""
+        translator_el = soup.select_one(
+            ".translator p.col-xs-8, .translator .col-xs-8, .translator-content, "
+            ".info-item .translator, li.translator p:last-child, "
+            ".detail-info a[href*='dich-gia'], a[href*='/dich-gia/'], a[href*='/translator/'], "
+            "a[href*='/translators/']"
+        )
+        if translator_el:
+            translator = re.sub(r"\s+", " ", translator_el.get_text(" ", strip=True)).strip()
+        if not translator:
+            for li in soup.select(".list-info li, .detail-info li, .info-item, tr"):
+                txt = re.sub(r"\s+", " ", li.get_text(" ", strip=True))
+                m_tr = re.match(r"^(?:dịch giả|translator)\s*[:：]?\s*(.+)$", txt, re.IGNORECASE)
+                if m_tr:
+                    translator = m_tr.group(1).strip()
+                    break
+        translator = self._clean_meta_value(translator)
 
         likes_count = 0
         likes_el = soup.select_one(".like-count, .likes-count, [aria-label*='thích'], [aria-label*='likes']")
@@ -647,8 +453,6 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             chapters=chapters,
             author=author,
             translator=translator,
-            doujinshi=doujinshi,
-            characters=characters,
             likes_count=likes_count,
         )
 
@@ -681,7 +485,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             return True
 
         def _natural_sort_key(url: str):
-            m = re.search(r'/(\d+)(?:st|nd|rd|th)?[-._]', url, re.IGNORECASE)
+            m = re.search(r'/(\d+)-[^\/]+\.(?:jpg|jpeg|png|webp|avif)', url, re.IGNORECASE)
             if m:
                 return int(m.group(1))
             return 999999
@@ -690,16 +494,23 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         for script in soup.find_all("script"):
             script_text = str(script)
             if script_text:
-                matches = re.findall(r'https?://[^\s\"<>]+?\.(?:jpg|jpeg|png|webp|avif)(?:\?[^\s\"<>]*)?', script_text, re.IGNORECASE)
+                matches = re.findall(r'https?://[^\s\"<>]+?\.(?:jpg|jpeg|png|webp|avif)', script_text, re.IGNORECASE)
                 for raw_u in matches:
                     if _is_valid(raw_u):
                         normalized = self._normalize_url(raw_u, chapter_url)
-                        if normalized not in script_imgs and "/manga-images/" in normalized:
+                        if normalized not in script_imgs and any(k in normalized.lower() for k in ("/manga-images/", "/story-images/", "/storage/", "/uploads/", "/images/", "/cdn/", "/data/")):
                             script_imgs.append(normalized)
 
         if script_imgs:
             script_imgs.sort(key=_natural_sort_key)
-            return script_imgs
+            seen_p = set()
+            clean_s_imgs = []
+            for u in script_imgs:
+                base_p = u.split("?")[0].lower()
+                if base_p not in seen_p:
+                    seen_p.add(base_p)
+                    clean_s_imgs.append(u)
+            return clean_s_imgs
 
         imgs: list[str] = []
         img_attrs = (
@@ -814,4 +625,16 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 f"Không tìm thấy ảnh nào trong chương (URL={chapter_url}, Title='{page_title}', TotalImgTags={total_imgs})."
             )
 
-        return imgs
+        seen_final = set()
+        clean_final = []
+        for item in imgs:
+            sub_urls = [u.strip() for u in item.split("|") if u.strip()]
+            valid_sub = []
+            for u in sub_urls:
+                base_p = u.split("?")[0].lower()
+                if base_p not in seen_final:
+                    seen_final.add(base_p)
+                    valid_sub.append(u)
+            if valid_sub:
+                clean_final.append("|".join(valid_sub))
+        return clean_final
