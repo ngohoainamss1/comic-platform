@@ -1076,7 +1076,22 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             return
 
         if mode == "process-jobs":
-            print("[Process Jobs Mode] Bỏ qua quét nguồn và watchlist, tiến hành xử lý trực tiếp các chương trong hàng đợi sync_jobs...")
+            print("[Process Jobs Mode] Lấy toàn bộ các job đang chờ xử lý từ sync_jobs...")
+            jobs_res = db_exec(
+                db_state,
+                """
+                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
+                FROM sync_jobs j
+                JOIN sync_sources s ON j.source_id = s.id
+                LEFT JOIN comics c ON c.slug = j.comic_slug
+                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
+                WHERE j.status = 'pending'
+                  AND j.retry_count < 3
+                ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
+                LIMIT ?
+                """,
+                [max_chapters],
+            )
         elif mode == "single-url":
             parsed = urlparse(single_comic_url)
             origin = f"{parsed.scheme}://{parsed.netloc}"
@@ -1160,7 +1175,22 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
 
         # 3. Lấy danh sách chương cần xử lý từ sync_jobs
         if mode == "process-jobs":
-            print("[Process Jobs Mode] Bỏ qua quét nguồn và watchlist, tiến hành xử lý trực tiếp các chương trong hàng đợi sync_jobs...")
+            print("[Process Jobs Mode] Lấy toàn bộ các job đang chờ xử lý từ sync_jobs...")
+            jobs_res = db_exec(
+                db_state,
+                """
+                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
+                FROM sync_jobs j
+                JOIN sync_sources s ON j.source_id = s.id
+                LEFT JOIN comics c ON c.slug = j.comic_slug
+                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
+                WHERE j.status = 'pending'
+                  AND j.retry_count < 3
+                ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
+                LIMIT ?
+                """,
+                [max_chapters],
+            )
         elif mode == "single-url":
             if not target_slugs:
                 print("[Dừng] Không lấy được danh sách chương từ URL đã nhập.")
