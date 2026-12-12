@@ -485,10 +485,11 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             return True
 
         def _natural_sort_key(url: str):
-            m = re.search(r'/(\d+)-[^\/]+\.(?:jpg|jpeg|png|webp|avif)', url, re.IGNORECASE)
-            if m:
-                return int(m.group(1))
-            return 999999
+            path_part = url.split("?")[0].lower()
+            nums = re.findall(r'(\d+)', path_part)
+            if nums:
+                return (int(nums[-1]), int(nums[-2]) if len(nums) > 1 else 0)
+            return (999999, 0)
 
         script_imgs: list[str] = []
         for script in soup.find_all("script"):
