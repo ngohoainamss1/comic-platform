@@ -1259,13 +1259,16 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
         if pending_gh_files:
             gh_t0 = time.time()
             print(f"[GitHub Backup] Đang đẩy {len(pending_gh_files)} trang vào 1 commit duy nhất...")
-            upload_batch_to_github_backup(
-                pending_gh_files,
-                GH_BACKUP_REPO,
-                GH_TOKEN,
-                commit_message=f"backup: batch {total_published} chapters ({len(pending_gh_files)} pages)",
-            )
-            print(f"[GitHub Backup] Hoàn tất trong {time.time() - gh_t0:.1f}s.")
+            try:
+                upload_batch_to_github_backup(
+                    pending_gh_files,
+                    GH_BACKUP_REPO,
+                    GH_TOKEN,
+                    commit_message=f"backup: batch {total_published} chapters ({len(pending_gh_files)} pages)",
+                )
+                print(f"[GitHub Backup] Hoàn tất trong {time.time() - gh_t0:.1f}s.")
+            except Exception as gh_err:
+                print(f"[Cảnh báo GitHub Backup] Không thể đẩy backup lên GitHub (ảnh đã lưu thành công trên Telegram & Turso): {gh_err}")
 
         # 5. Đếm hàng đợi còn tồn
         remain_res = db_exec(db_state, "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count < 3")
