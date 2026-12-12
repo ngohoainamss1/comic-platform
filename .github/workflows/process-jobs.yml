@@ -47,9 +47,17 @@ jobs:
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
-          CRAWLER_CHAPTER_WORKERS: ${{ github.event.inputs.chapter_workers || '12' }}
-          CRAWLER_IMAGE_WORKERS: ${{ github.event.inputs.image_workers || '12' }}
-          CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '500' }}
+          INPUT_MAX_CHAPTERS: ${{ github.event.inputs.max_chapters }}
+          INPUT_CHAPTER_WORKERS: ${{ github.event.inputs.chapter_workers }}
+          INPUT_IMAGE_WORKERS: ${{ github.event.inputs.image_workers }}
           CRAWLER_MAX_RUNTIME_SECONDS: '21600' # 6 giờ
         run: |
-          python -m scripts.crawler.sync_manager --mode process-jobs --max-chapters ${{ github.event.inputs.max_chapters || '500' }}
+          MAX_CHAPS="${INPUT_MAX_CHAPTERS:-500}"
+          CH_WORKERS="${INPUT_CHAPTER_WORKERS:-12}"
+          IMG_WORKERS="${INPUT_IMAGE_WORKERS:-12}"
+
+          export CRAWLER_CHAPTER_WORKERS="$CH_WORKERS"
+          export CRAWLER_IMAGE_WORKERS="$IMG_WORKERS"
+          export CRAWLER_BATCH_LIMIT="$MAX_CHAPS"
+
+          python -m scripts.crawler.sync_manager --mode process-jobs --max-chapters "$MAX_CHAPS"
