@@ -480,15 +480,15 @@ def _split_image_candidates(packed_url: str) -> tuple[list[str], list[str]]:
 def _download_single_url(url: str, dest_path: str, referer: str = ""):
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     p = urlparse(referer) if referer else None
-    root_ref = f"{p.scheme}://{p.netloc}/" if (p and p.scheme and p.netloc) else ""
-    refs = list(dict.fromkeys([referer, root_ref, ""])) if referer else [""]
+    root_ref = f"{p.scheme}://{p.netloc}/" if (p and p.scheme and p.netloc) else "https://vinahentai.love/"
+    refs = list(dict.fromkeys([referer, root_ref, "https://vinahentai.love/", ""])) if referer else ["https://vinahentai.love/", ""]
     profiles = ["chrome", "edge", "safari"]
     last_err = None
     curl_sess = _get_curl_session()
 
-    for attempt in range(1, 4):
+    for attempt in range(1, 5):
         if attempt > 1:
-            time.sleep(0.25 * attempt)
+            time.sleep(0.3 * attempt)
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
@@ -504,6 +504,7 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
             headers["Cookie"] = CRAWLER_COOKIE
 
         try:
+            res = None
             if curl_sess is not None:
                 proxies = {"http": CRAWLER_PROXY, "https": CRAWLER_PROXY} if CRAWLER_PROXY else None
                 try:
@@ -526,6 +527,12 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
 
             if res.status_code in (404, 410):
                 raise ImageNotFoundError(f"HTTP {res.status_code} ({url})")
+            if res.status_code in (403, 429):
+                # Fallback to standard httpx client on 403/429
+                res2 = _IMG_HTTPX.get(url, headers=headers)
+                if res2.status_code == 200:
+                    res = res2
+
             res.raise_for_status()
             if len(res.content) < 512:
                 raise RuntimeError(f"Dữ liệu ảnh quá nhỏ ({len(res.content)} bytes)")
