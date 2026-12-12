@@ -12,7 +12,6 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 import httpx
 import libsql_client
-from bs4 import BeautifulSoup
 from slugify import slugify
 from dotenv import load_dotenv
 
@@ -207,34 +206,12 @@ def ensure_watchlist_schema(db_state: dict):
         )
         """,
     )
-    db_exec(
-        db_state,
-        """
-        CREATE TABLE IF NOT EXISTS translators (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            slug TEXT NOT NULL UNIQUE,
-            name TEXT NOT NULL
-        )
-        """,
-    )
     try:
         db_exec(db_state, "ALTER TABLE comics ADD COLUMN author_id INTEGER DEFAULT NULL")
     except Exception:
         pass
     try:
-        db_exec(db_state, "ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL")
-    except Exception:
-        pass
-    try:
         db_exec(db_state, "ALTER TABLE comics ADD COLUMN translator TEXT DEFAULT ''")
-    except Exception:
-        pass
-    try:
-        db_exec(db_state, "ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''")
-    except Exception:
-        pass
-    try:
-        db_exec(db_state, "ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''")
     except Exception:
         pass
     try:
@@ -622,18 +599,6 @@ def sync_author(db_state: dict, author_name: str) -> int | None:
     return int(row[0][0]) if row else None
 
 
-def sync_translator(db_state: dict, translator_name: str) -> int | None:
-    clean_name = re.sub(r"\s+", " ", (translator_name or "")).strip()
-    if not clean_name or clean_name.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "-"}:
-        return None
-    t_slug = normalize_vn_slug(clean_name)
-    if not t_slug:
-        return None
-    db_exec(db_state, "INSERT OR IGNORE INTO translators (slug, name) VALUES (?, ?)", [t_slug, clean_name])
-    row = db_exec(db_state, "SELECT id FROM translators WHERE slug = ? LIMIT 1", [t_slug]).rows
-    return int(row[0][0]) if row else None
-
-
 GENRE_ALIAS_MAP: dict[str, tuple[str, str]] = {
     "action": ("hanh-dong", "Hành Động"),
     "adventure": ("phieu-luu", "Phiêu Lưu"),
@@ -670,23 +635,9 @@ GENRE_ALIAS_MAP: dict[str, tuple[str, str]] = {
 }
 
 
-_GENRE_ID_CACHE: dict[str, int] = {}
-
-
 def sync_comic_genres(db_state: dict, comic_id: int, raw_genres: list[str]):
     if not raw_genres:
         return
-    if not _GENRE_ID_CACHE:
-        try:
-            for r in db_exec(db_state, "SELECT id, slug, lower(name) FROM genres").rows:
-                gid = int(r[0])
-                _GENRE_ID_CACHE[f"slug:{r[1]}"] = gid
-                _GENRE_ID_CACHE[f"name:{r[2]}"] = gid
-        except Exception:
-            pass
-
-    pairs: list[tuple[str, str]] = []
-    seen_slugs: set[str] = set()
     for raw_genre in raw_genres:
         clean_name = re.sub(r"\s+", " ", (raw_genre or "")).strip(" ,;-|#")
         if not clean_name:
@@ -698,71 +649,29 @@ def sync_comic_genres(db_state: dict, comic_id: int, raw_genres: list[str]):
             g_slug, canonical_name = GENRE_ALIAS_MAP[raw_slug]
         else:
             g_slug, canonical_name = raw_slug, clean_name
-        if g_slug not in seen_slugs:
-            seen_slugs.add(g_slug)
-            pairs.append((g_slug, canonical_name))
-
-    if not pairs:
-        return
-
-    missing = [
-        (g_slug, canonical_name)
-        for g_slug, canonical_name in pairs
-        if f"slug:{g_slug}" not in _GENRE_ID_CACHE and f"name:{canonical_name.lower()}" not in _GENRE_ID_CACHE
-    ]
-    if missing:
-        db_batch(
+        db_exec(db_state, "INSERT OR IGNORE INTO genres (slug, name) VALUES (?, ?)", [g_slug, canonical_name])
+        g_row = db_exec(
             db_state,
-            [("INSERT OR IGNORE INTO genres (slug, name) VALUES (?, ?)", [gs, cn]) for gs, cn in missing],
-        )
-        for gs, cn in missing:
-            g_row = db_exec(
+            "SELECT id FROM genres WHERE slug = ? OR lower(name) = lower(?) LIMIT 1",
+            [g_slug, canonical_name],
+        ).rows
+        if g_row:
+            db_exec(
                 db_state,
-                "SELECT id FROM genres WHERE slug = ? OR lower(name) = lower(?) LIMIT 1",
-                [gs, cn],
-            ).rows
-            if g_row:
-                gid = int(g_row[0][0])
-                _GENRE_ID_CACHE[f"slug:{gs}"] = gid
-                _GENRE_ID_CACHE[f"name:{cn.lower()}"] = gid
-
-    link_stmts: list[tuple[str, list]] = []
-    for gs, cn in pairs:
-        gid = _GENRE_ID_CACHE.get(f"slug:{gs}") or _GENRE_ID_CACHE.get(f"name:{cn.lower()}")
-        if gid is not None:
-            link_stmts.append(
-                ("INSERT OR IGNORE INTO comic_genres (comic_id, genre_id) VALUES (?, ?)", [comic_id, gid])
+                "INSERT OR IGNORE INTO comic_genres (comic_id, genre_id) VALUES (?, ?)",
+                [comic_id, int(g_row[0][0])],
             )
-    if link_stmts:
-        db_batch(db_state, link_stmts)
 
-
-
-def get_existing_chapters(db_state, comic_id: int) -> tuple[dict[float, int], dict[str, int]]:
-    res = db_exec(db_state, "SELECT id, chapter_number, title FROM chapters WHERE comic_id = ?", [comic_id])
-    existing_by_number = {}
-    existing_by_title = {}
-    for row in res.rows:
-        ch_id = int(row[0])
-        ch_num = float(row[1])
-        ch_title = str(row[2] or "").strip().lower()
-        existing_by_number[ch_num] = ch_id
-        if ch_title:
-            existing_by_title[ch_title] = ch_id
-    return existing_by_number, existing_by_title
 
 def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str, bool]:
     slug = normalize_vn_slug(detail.title)
     author_id = sync_author(db_state, getattr(detail, "author", ""))
     translator = getattr(detail, "translator", "")
-    translator_id = sync_translator(db_state, translator)
-    doujinshi = getattr(detail, "doujinshi", "")
-    characters = getattr(detail, "characters", "")
     likes_count = getattr(detail, "likes_count", 0)
 
     existing = db_exec(
         db_state,
-        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator_id, translator, doujinshi, characters, likes_count FROM comics WHERE slug = ? LIMIT 1",
+        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator, likes_count FROM comics WHERE slug = ? LIMIT 1",
         [slug],
     )
     if existing.rows:
@@ -772,10 +681,7 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         old_desc = str(existing.rows[0][3] or "")
         old_alt = str(existing.rows[0][4] or "")
         old_author_id = existing.rows[0][5]
-        old_translator_id = existing.rows[0][6]
-        old_translator = str(existing.rows[0][7] or "")
-        old_doujinshi = str(existing.rows[0][8] or "")
-        old_characters = str(existing.rows[0][9] or "")
+        old_translator = str(existing.rows[0][6] or "")
 
         updates = []
         params = []
@@ -793,21 +699,12 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         if not old_alt and detail.alt_titles:
             updates.append("alt_titles = ?")
             params.append(detail.alt_titles)
-        if author_id is not None and (not old_author_id):
+        if author_id is not None and not old_author_id:
             updates.append("author_id = ?")
             params.append(author_id)
-        if translator_id is not None and (not old_translator_id or "trang dịch giả" in old_translator.lower() or len(old_translator) > 60):
-            updates.append("translator_id = ?")
-            params.append(translator_id)
-        if translator and (not old_translator or "trang dịch giả" in old_translator.lower() or len(old_translator) > 60):
+        if translator and not old_translator:
             updates.append("translator = ?")
             params.append(translator)
-        if doujinshi != old_doujinshi and (doujinshi or "tác giả:" in old_doujinshi.lower() or len(old_doujinshi) > 100):
-            updates.append("doujinshi = ?")
-            params.append(doujinshi)
-        if characters != old_characters and (characters or "trang chủ" in old_characters.lower() or "tác giả:" in old_characters.lower() or len(old_characters) > 120):
-            updates.append("characters = ?")
-            params.append(characters)
         if likes_count > 0:
             updates.append("likes_count = ?")
             params.append(likes_count)
@@ -822,8 +719,8 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
     tg_id, gh_path = _upload_cover(detail, slug, page_url)
     db_exec(
         db_state,
-        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator_id, translator, doujinshi, characters, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator_id, translator, doujinshi, characters, likes_count],
+        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator, likes_count],
     )
     comic_id = int(db_exec(db_state, "SELECT id FROM comics WHERE slug = ? LIMIT 1", [slug]).rows[0][0])
     sync_comic_genres(db_state, comic_id, detail.genres)
@@ -1021,28 +918,11 @@ def _process_job(
 
 
 def is_chapter_url(url: str) -> bool:
-    low = urlparse(url).path.lower().rstrip("/")
-    last_seg = low.split("/")[-1] if "/" in low else low
-    return bool(
-        re.search(r"(?:^|/)(?:chap|chuong|chapter|part|phan|tap|ep)[-_]?\d+|(?:^|/)oneshot(?:$|[-_])", last_seg)
-        or any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/part-", "/phan-", "/tap-", "/ep-", "/oneshot"))
-    )
+    low = url.lower()
+    return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
 
 
-def is_comic_detail_url(url: str) -> bool:
-    if is_chapter_url(url):
-        return False
-    parsed = urlparse(url)
-    path = parsed.path.rstrip("/")
-    parts = [p for p in path.split("/") if p]
-    if not parts:
-        return False
-    if parts[0].lower() in {"danh-sach", "truyen-tranh", "the-loai", "genres", "search", "browse", "ranking", "library", "admin", "authors", "translators", "characters", "doujinshi"}:
-        return False
-    return len(parts) == 2 and any(k in parts[0].lower() for k in ("truyen-hentai", "manga", "truyen", "comic"))
-
-
-def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT, fix_chapters: list[float] | None = None, force: bool = False):
+def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT):
     run_t0 = time.monotonic()
     db_state = {"client": get_db()}
     breaker = HostCircuitBreaker(threshold=3)
@@ -1077,14 +957,14 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
         target_scan_url = comic_url
         if is_chapter_url(comic_url):
             specific_chap_url = comic_url
-            match_c = re.search(r"(?:chap(?:ter)?|chương|chuong|phần|phan|part|tập|tap|ep|c)[-_]?(\d+(?:\.\d+)?)", comic_url, re.IGNORECASE)
+            match_c = re.search(r"(?:chap(?:ter)?|chương|c)[-_]?(\d+(?:\.\d+)?)", comic_url, re.IGNORECASE)
             if match_c:
                 specific_chap_num = float(match_c.group(1))
             else:
                 specific_chap_num = 1.0
             parsed_u = urlparse(comic_url)
             parts = parsed_u.path.rstrip("/").split("/")
-            if len(parts) > 1 and any(k in parts[-1].lower() for k in ("chap", "chuong", "chapter", "part", "phan", "tap", "ep", "oneshot")):
+            if len(parts) > 1 and any(k in parts[-1].lower() for k in ("chap", "chuong", "chapter", "oneshot")):
                 parent_path = "/".join(parts[:-1])
                 target_scan_url = f"{parsed_u.scheme}://{parsed_u.netloc}{parent_path}"
 
@@ -1108,35 +988,28 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 new_comics_log.append(detail.title)
                 print(f"[Tạo truyện mới] {detail.title} ({len(detail.chapters)} chương)")
 
-            existing_by_number, existing_by_title = get_existing_chapters(db_state, comic_id)
-            total_source = len(detail.chapters)
-            already_have = 0
-            new_chapters_to_crawl = []
-
-            for ch in detail.chapters:
-                is_forced = force or (fix_chapters is not None and any(abs(ch.chapter_number - fn) < 1e-4 for fn in fix_chapters))
-                if not is_forced and ch.chapter_number in existing_by_number:
-                    already_have += 1
-                else:
-                    new_chapters_to_crawl.append(ch)
-
-            chap_nums_str = ", ".join(f"Chap {ch.chapter_number:g}" for ch in new_chapters_to_crawl[:10])
-            if len(new_chapters_to_crawl) > 10:
-                chap_nums_str += "..."
-            print(f"[Comic: {slug}] Tổng web gốc: {total_source} | Đã có: {already_have} | Cần cào mới: {len(new_chapters_to_crawl)}" + (f" ({chap_nums_str})" if new_chapters_to_crawl else ""))
-
-            if len(new_chapters_to_crawl) == 0 and not force and not fix_chapters:
-                print(f"[Skip] Truyện '{detail.title}' không có chương mới cần cào, bỏ qua.")
-                return
-
-            job_stmts: list[tuple[str, list]] = []
-            for ch in new_chapters_to_crawl:
-                job_stmts.append(
-                    (
-                        "INSERT INTO sync_jobs (source_id, comic_slug, chapter_number, source_chapter_url, chapter_title, status) VALUES (?, ?, ?, ?, ?, 'pending') ON CONFLICT(source_chapter_url) DO UPDATE SET status = 'pending', retry_count = 0, error_log = '', chapter_title = excluded.chapter_title",
-                        [src_id, slug, ch.chapter_number, ch.url, ch.title],
-                    )
+            if specific_chap_num is not None:
+                print(f"[Ép cào lại] Xóa dữ liệu cũ của chương {specific_chap_num:g} để cào mới...")
+                db_exec(
+                    db_state,
+                    "DELETE FROM chapters WHERE comic_id = ? AND chapter_number = ?",
+                    [comic_id, specific_chap_num],
                 )
+
+            existing_nums = {
+                float(r[0])
+                for r in db_exec(db_state, "SELECT chapter_number FROM chapters WHERE comic_id = ?", [comic_id]).rows
+            }
+            job_stmts: list[tuple[str, list]] = []
+            for ch in detail.chapters:
+                should_add = ch.chapter_number not in existing_nums or (specific_chap_num is not None and abs(ch.chapter_number - specific_chap_num) < 1e-4)
+                if should_add:
+                    job_stmts.append(
+                        (
+                            "INSERT INTO sync_jobs (source_id, comic_slug, chapter_number, source_chapter_url, chapter_title, status) VALUES (?, ?, ?, ?, ?, 'pending') ON CONFLICT(source_chapter_url) DO UPDATE SET status = 'pending', retry_count = 0, error_log = '', chapter_title = excluded.chapter_title",
+                            [src_id, slug, ch.chapter_number, ch.url, ch.title],
+                        )
+                    )
             if job_stmts:
                 db_batch(db_state, job_stmts)
             print(f"[Hàng đợi] Đã thêm {len(job_stmts)} chương mới của '{detail.title}' vào sync_jobs.")
@@ -1202,77 +1075,29 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             print(f"[Backfill Genres] Đã bổ sung thể loại cho {updated_cnt}/{len(bf_rows)} bộ truyện.")
             return
 
-        if mode == "single-url":
-            if not single_comic_url:
-                mode = "auto"
-            else:
-                parsed = urlparse(single_comic_url)
-                origin = f"{parsed.scheme}://{parsed.netloc}"
-                is_detail = is_comic_detail_url(single_comic_url) or is_chapter_url(single_comic_url)
-
+        if mode == "process-jobs":
+            print("[Process Jobs Mode] Bỏ qua quét nguồn và watchlist, tiến hành xử lý trực tiếp các chương trong hàng đợi sync_jobs...")
+        elif mode == "single-url":
+            parsed = urlparse(single_comic_url)
+            origin = f"{parsed.scheme}://{parsed.netloc}"
+            sources = db_exec(
+                db_state,
+                "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
+                [f"%{parsed.netloc}%"],
+            ).rows
+            if not sources:
+                db_exec(
+                    db_state,
+                    "INSERT INTO sync_sources (name, base_url, feed_url, adapter_type, is_active) VALUES (?, ?, ?, 'standard', 0)",
+                    [parsed.netloc, origin, single_comic_url],
+                )
                 sources = db_exec(
                     db_state,
                     "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
                     [f"%{parsed.netloc}%"],
                 ).rows
-                if not sources:
-                    db_exec(
-                        db_state,
-                        "INSERT INTO sync_sources (name, base_url, feed_url, adapter_type, is_active) VALUES (?, ?, ?, 'standard', 1)",
-                        [parsed.netloc, origin, f"{origin}/danh-sach"],
-                    )
-                    sources = db_exec(
-                        db_state,
-                        "SELECT id, name, base_url, feed_url FROM sync_sources WHERE base_url LIKE ? LIMIT 1",
-                        [f"%{parsed.netloc}%"],
-                    ).rows
-                src_id, _, base_url, feed_url = int(sources[0][0]), str(sources[0][1]), str(sources[0][2]), str(sources[0][3])
-
-                if is_detail:
-                    scan_comic_url(src_id, base_url, feed_url, single_comic_url)
-                else:
-                    print(f"[Catalog Crawl] Phát hiện URL trang chủ/danh mục ({single_comic_url}), tiến hành quét và cào toàn bộ truyện từ website...")
-                    adapter = get_adapter(base_url, feed_url)
-                    base_listing = single_comic_url.rstrip("/")
-                    if parsed.path.strip("/") == "":
-                        base_listing = f"{origin}/danh-sach"
-                    all_comic_urls: list[str] = []
-                    seen_catalog_urls: set[str] = set()
-                    for page in range(1, 500):
-                        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.35:
-                            print("  [Catalog Crawl] Đạt ngưỡng thời gian quét danh mục, chuyển sang xử lý hàng đợi chương...")
-                            break
-                        sep = "&" if "?" in base_listing else "?"
-                        catalog_url = f"{base_listing}{sep}page={page}" if page > 1 else base_listing
-                        try:
-                            print(f"  [Đang quét trang {page}] {catalog_url}")
-                            html = adapter._get(catalog_url, referer=origin)
-                            soup = BeautifulSoup(html, "html.parser")
-                            links = soup.select("a[href*='/truyen-hentai/'], a[href*='/manga/'], a[href*='/truyen/'], a[href*='/comic/']")
-                            found_new = 0
-                            for a in links:
-                                href = adapter._normalize_url(a.get("href", ""), catalog_url).split("#")[0].split("?")[0]
-                                if is_comic_detail_url(href) and href not in seen_catalog_urls:
-                                    seen_catalog_urls.add(href)
-                                    all_comic_urls.append(href)
-                                    found_new += 1
-                            print(f"    -> Tìm thấy {found_new} bộ truyện mới.")
-                            if found_new == 0 and page > 1:
-                                break
-                        except Exception as e:
-                            print(f"    [Lỗi quét trang {page}]: {e}")
-                            break
-
-                    print(f"[Catalog Crawl] Tổng cộng thu thập được {len(all_comic_urls)} bộ truyện. Đang thêm vào hàng đợi cào...")
-                    for c_url in all_comic_urls:
-                        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.6:
-                            print("[Catalog Crawl] Chuyển sang giai đoạn xử lý chương theo Time-Budget.")
-                            break
-                        try:
-                            scan_comic_url(src_id, base_url, feed_url, c_url)
-                        except Exception as e:
-                            print(f"  [Lỗi queue {c_url}]: {e}")
-                    mode = "auto"
+            src_id, _, base_url, feed_url = int(sources[0][0]), str(sources[0][1]), str(sources[0][2]), str(sources[0][3])
+            scan_comic_url(src_id, base_url, feed_url, single_comic_url)
         else:
             # 2A. Quét Smart Watchlist đến hạn (ưu tiên các bộ đã theo dõi, kể cả bộ từng cào lẻ!)
             if mode == "deep-sweep":
@@ -1334,7 +1159,9 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
 
         # 3. Lấy danh sách chương cần xử lý từ sync_jobs
-        if mode == "single-url":
+        if mode == "process-jobs":
+            print("[Process Jobs Mode] Bỏ qua quét nguồn và watchlist, tiến hành xử lý trực tiếp các chương trong hàng đợi sync_jobs...")
+        elif mode == "single-url":
             if not target_slugs:
                 print("[Dừng] Không lấy được danh sách chương từ URL đã nhập.")
                 return
@@ -1454,28 +1281,13 @@ if __name__ == "__main__":
         "--mode",
         type=str,
         default="auto",
-        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres"],
+        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres", "process-jobs"],
         help="Chế độ chạy crawler",
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")
-    parser.add_argument("--fix-chapters", type=str, default="", help="Cào lại các chap cụ thể, cách nhau bằng dấu phẩy (vd: 10,12.5)")
-    parser.add_argument("--force", action="store_true", help="Cào lại toàn bộ các chap")
     args = parser.parse_args()
-
-    fix_nums = []
-    if args.fix_chapters.strip():
-        for x in args.fix_chapters.split(','):
-            x = x.strip()
-            if x:
-                try:
-                    fix_nums.append(float(x))
-                except ValueError:
-                    pass
-
     run_sync(
         single_comic_url=args.comic_url.strip(),
         mode=args.mode,
         max_chapters=max(1, args.max_chapters),
-        fix_chapters=fix_nums if fix_nums else None,
-        force=args.force,
     )
