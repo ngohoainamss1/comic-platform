@@ -16,6 +16,11 @@ from slugify import slugify
 from dotenv import load_dotenv
 
 os.environ.setdefault("VIPS_CONCURRENCY", "1")
+try:
+    import pyvips
+    pyvips.cache_set_max(0)
+except Exception:
+    pass
 
 try:
     from curl_cffi import requests as curl_requests, CurlHttpVersion

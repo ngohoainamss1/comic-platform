@@ -4,6 +4,11 @@ import os
 os.environ.setdefault("VIPS_CONCURRENCY", "1")
 
 import pyvips
+try:
+    pyvips.cache_set_max(0)
+except Exception:
+    pass
+
 import numpy as np
 from scripts.pipeline.compressor import save_vips_to_avif
 
