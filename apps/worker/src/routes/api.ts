@@ -3,6 +3,14 @@ type InValue = string | number | boolean | null | Uint8Array;
 import type { Env } from '../types';
 import { getDb } from '../db/client';
 import { ensureSchemaMigrated } from '../db/migrate';
+import {
+  fallbackGetChapterPages,
+  fallbackGetComicBySlug,
+  fallbackGetComics,
+  fallbackGetGenres,
+  fallbackGetLeaderboard,
+  fallbackGetSettings,
+} from '../db/backupFallback';
 import { signImageUrl } from '../utils/crypto';
 
 function escapeLike(value: string): string {
@@ -69,6 +77,12 @@ apiRoutes.get('/settings/public', async (c) => {
     c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     return c.json({ success: true, data: settings });
   } catch {
+    const fb = await fallbackGetSettings(c.env).catch(() => null);
+    if (fb?.settings) {
+      c.header('X-Data-Source', 'backup-fallback');
+      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return c.json({ success: true, data: fb.settings });
+    }
     return c.json({
       success: true,
       data: { site_name: 'VinaReader', announcement_enabled: '0', announcement_text: '', maintenance_mode: '0' },
@@ -89,32 +103,38 @@ apiRoutes.get('/genres', async (c) => {
     c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
     return c.json({ success: true, data: result.rows });
   } catch {
+    const fb = await fallbackGetGenres(c.env).catch(() => null);
+    if (fb) {
+      c.header('X-Data-Source', 'backup-fallback');
+      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return c.json({ success: true, data: fb });
+    }
     return c.json({ success: false, message: 'Không thể tải danh sách thể loại.' }, 500);
   }
 });
 
 apiRoutes.get('/comics', async (c) => {
+  const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20));
+  const offset = (page - 1) * limit;
+
+  const q = (c.req.query('q') || '').trim();
+  const sort = c.req.query('sort') || 'latest';
+  const status = c.req.query('status') || 'all';
+  const authorSlug = (c.req.query('author') || '').trim();
+  const translatorSlug = (c.req.query('translator') || '').trim();
+  const character = (c.req.query('character') || '').trim();
+  const doujinshi = (c.req.query('doujinshi') || '').trim();
+  const featured = c.req.query('featured') || '';
+  const incRaw = (c.req.query('inc') || '').trim();
+  const excRaw = (c.req.query('exc') || '').trim();
+
+  const incSlugs = incRaw ? incRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const excSlugs = excRaw ? excRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+
   try {
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
-
-    const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
-    const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20));
-    const offset = (page - 1) * limit;
-
-    const q = (c.req.query('q') || '').trim();
-    const sort = c.req.query('sort') || 'latest';
-    const status = c.req.query('status') || 'all';
-    const authorSlug = (c.req.query('author') || '').trim();
-    const translatorSlug = (c.req.query('translator') || '').trim();
-    const character = (c.req.query('character') || '').trim();
-    const doujinshi = (c.req.query('doujinshi') || '').trim();
-    const featured = c.req.query('featured') || '';
-    const incRaw = (c.req.query('inc') || '').trim();
-    const excRaw = (c.req.query('exc') || '').trim();
-
-    const incSlugs = incRaw ? incRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
-    const excSlugs = excRaw ? excRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
 
     const conditions: string[] = ['COALESCE(c.is_hidden, 0) = 0'];
     const args: InValue[] = [];
@@ -259,6 +279,29 @@ apiRoutes.get('/comics', async (c) => {
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   } catch {
+    const fb = await fallbackGetComics(c.env, {
+      page,
+      limit,
+      q,
+      sort,
+      status,
+      authorSlug,
+      translatorSlug,
+      character,
+      doujinshi,
+      featured,
+      incSlugs,
+      excSlugs,
+    }).catch(() => null);
+    if (fb) {
+      c.header('X-Data-Source', 'backup-fallback');
+      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return c.json({
+        success: true,
+        data: fb.items,
+        pagination: fb.pagination,
+      });
+    }
     return c.json({ success: false, message: 'Không thể tải danh sách truyện.' }, 500);
   }
 });
@@ -418,6 +461,13 @@ apiRoutes.get('/comics/:slug', async (c) => {
       },
     });
   } catch {
+    const slug = c.req.param('slug');
+    const fb = await fallbackGetComicBySlug(c.env, slug).catch(() => null);
+    if (fb) {
+      c.header('X-Data-Source', 'backup-fallback');
+      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return c.json({ success: true, data: fb });
+    }
     return c.json({ success: false, message: 'Không thể tải thông tin chi tiết truyện.' }, 500);
   }
 });
@@ -532,6 +582,15 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
       },
     });
   } catch {
+    const chapterId = Number(c.req.param('id'));
+    if (Number.isFinite(chapterId) && chapterId > 0) {
+      const fb = await fallbackGetChapterPages(c.env, chapterId).catch(() => null);
+      if (fb) {
+        c.header('X-Data-Source', 'backup-fallback');
+        c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        return c.json({ success: true, data: fb });
+      }
+    }
     return c.json({ success: false, message: 'Không thể tải danh sách trang ảnh.' }, 500);
   }
 });
@@ -788,6 +847,15 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
 
     return c.json({ success: true, data: { category, period, items: [], pagination: { page: 1, limit: 30, total: 0, totalPages: 1, startRank: 1 } } });
   } catch {
+    const category = c.req.param('category');
+    const period = c.req.query('period') || 'daily';
+    const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
+    const fb = await fallbackGetLeaderboard(c.env, category, period, page).catch(() => null);
+    if (fb) {
+      c.header('X-Data-Source', 'backup-fallback');
+      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return c.json({ success: true, data: fb });
+    }
     return c.json({ success: false, message: 'Không thể tải bảng xếp hạng.' }, 500);
   }
 });
@@ -806,6 +874,11 @@ apiRoutes.get('/spotlights', async (c) => {
     c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     return c.json({ success: true, data: res.rows });
   } catch {
+    const fb = await fallbackGetSettings(c.env).catch(() => null);
+    if (fb?.spotlights) {
+      c.header('X-Data-Source', 'backup-fallback');
+      return c.json({ success: true, data: fb.spotlights });
+    }
     return c.json({ success: true, data: [] });
   }
 });

@@ -321,6 +321,7 @@ def sync_chapters_packed_delta(conn: sqlite3.Connection, client: httpx.Client, f
 def main():
     parser = argparse.ArgumentParser(description="Delta Sync Local SQLite (comic.db) -> Cloudflare D1")
     parser.add_argument("--full", action="store_true", help="Đồng bộ lại toàn bộ dữ liệu (bỏ qua watermark)")
+    parser.add_argument("--skip-backup", action="store_true", help="Bỏ qua bước đẩy snapshot backup lên GitHub")
     args = parser.parse_args()
 
     if not CF_ACCOUNT_ID or not CF_API_TOKEN:
@@ -367,6 +368,17 @@ def main():
 
     conn.close()
     print("Done Delta-Sync Local SQLite -> Cloudflare D1 (Zero chapter_pages writes!).")
+
+    if not args.skip_backup and os.getenv("AUTO_GH_BACKUP", "1").strip() != "0":
+        try:
+            from backup_d1_and_sqlite import build_backup_files, fetch_all_from_sqlite, push_backup_to_github
+
+            print("Running automatic GitHub DB backup snapshot (best-effort)...")
+            snapshot = fetch_all_from_sqlite(DB_PATH)
+            data_files, manifest_files = build_backup_files(snapshot)
+            push_backup_to_github(data_files, manifest_files)
+        except Exception as exc:
+            print(f"[Warn] Automatic GitHub DB backup failed (non-fatal): {exc}")
 
 
 if __name__ == "__main__":

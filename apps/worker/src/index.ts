@@ -8,6 +8,7 @@ import { imageProxyRoutes } from './routes/imageProxy';
 import { authRoutes } from './routes/auth';
 import { commentsRoutes } from './routes/comments';
 import { getDb } from './db/client';
+import { fallbackGetGenres, fetchBackupJson, type BackupCatalogComic } from './db/backupFallback';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -86,6 +87,28 @@ app.get('/sitemap.xml', async (c) => {
     c.header('Cache-Control', 'public, max-age=1800, stale-while-revalidate=86400');
     return c.text(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
   } catch (err) {
+    try {
+      const [comicsFb, genresFb] = await Promise.all([
+        fetchBackupJson<BackupCatalogComic[]>(c.env, 'db-backup/comics.json'),
+        fallbackGetGenres(c.env),
+      ]);
+      if (comicsFb || genresFb) {
+        const baseUrl = 'https://comic-platform-3k0.pages.dev';
+        let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
+        xml += `  <url>\n    <loc>${baseUrl}/</loc>\n    <changefreq>hourly</changefreq>\n    <priority>1.0</priority>\n  </url>\n`;
+        xml += `  <url>\n    <loc>${baseUrl}/browse</loc>\n    <changefreq>hourly</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+        for (const g of genresFb || []) {
+          xml += `  <url>\n    <loc>${baseUrl}/browse?inc=${encodeURIComponent(g.slug)}</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+        }
+        for (const row of comicsFb || []) {
+          const lastMod = String(row.updated_at || '').split(' ')[0] || new Date().toISOString().split('T')[0];
+          xml += `  <url>\n    <loc>${baseUrl}/comic/${encodeURIComponent(row.slug)}</loc>\n    <lastmod>${lastMod}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+        }
+        xml += `</urlset>`;
+        c.header('X-Data-Source', 'backup-fallback');
+        return c.text(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
+      }
+    } catch {}
     return c.text('<!-- Sitemap generation error -->', 500);
   }
 });

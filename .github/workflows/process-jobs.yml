@@ -66,3 +66,4 @@ jobs:
           export CRAWLER_BATCH_LIMIT="$MAX_CHAPS"
 
           python -m scripts.crawler.sync_manager --mode process-jobs --max-chapters "$MAX_CHAPS"
+          python scripts/backup_d1_and_sqlite.py --source auto --best-effort

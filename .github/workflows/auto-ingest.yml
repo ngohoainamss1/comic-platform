@@ -67,3 +67,4 @@ jobs:
           else
             python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL"
           fi
+          python scripts/backup_d1_and_sqlite.py --source auto --best-effort
