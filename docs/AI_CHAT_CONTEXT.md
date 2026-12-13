@@ -19,9 +19,10 @@ Tài liệu này tổng hợp bối cảnh các yêu cầu trọng tâm của Ng
 - **Ngữ cảnh**: User yêu cầu tối ưu hóa tối đa tốc độ cào hàng vạn chương truyện.
 - **Giải pháp**: Xây dựng kiến trúc **1000x Ultra-Parallel Sharding** trong `.github/workflows/crawl-queue.yml` (12 shards đồng thời, mỗi shard 32 Chapter/Image workers, tổng cộng 384 luồng song song), kèm theo cơ chế retry/backoff chống lỗi GitHub API 403.
 
-### E. Vấn đề "Giao diện web thay đổi / mất trạng thái UI chuẩn VinaHentai"
-- **Ngữ cảnh**: User yêu cầu kiểm tra phần giao diện bị thay đổi và khôi phục lại các bản sửa đổi UI mới nhất (Floating bottom pill navigation, Leaderboard 1:1, Genres directory, Vinahentai Hot).
-- **Giải pháp**: Xác nhận các commit UI chuẩn (`7fd815d`, `eaf6fe8`, `ae783e2`), đồng thời bump `EDGE_CATALOG_CACHE_VERSION` lên `v5` (`2026-12-14-recovery-v5-exact-vinahentai-ui`) để ép Cloudflare Worker xóa cache cũ, đồng bộ D1 và tải lại toàn bộ giao diện chuẩn VinaHentai.
+### F. Vấn đề "Phạm vi Git Push nhầm chỗ"
+- **Ngữ cảnh**: User nhắc nhở rằng mọi thao tác git commit và push code chỉ được phép thực hiện bên trong thư mục `C:\Users\Loki\Desktop\sub-agent\project\comic-platform`.
+- **Giải pháp**: Tạo rule `.agents/rules/strict_project_scope.md` quy định nghiêm ngặt phạm vi git operations chỉ giới hạn trong `project/comic-platform`.
+
 
 
 ---
