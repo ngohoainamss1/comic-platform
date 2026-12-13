@@ -43,8 +43,8 @@ from scripts.crawler.adapters.standard import StandardHtmlRssAdapter, SourceBloc
 
 load_dotenv()
 
-TURSO_URL = os.getenv("TURSO_DATABASE_URL", "").replace("libsql://", "https://")
-TURSO_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "")
+TURSO_URL = os.getenv("TURSO_DATABASE_URL", "file:comic.db").replace("libsql://", "https://").strip() or "file:comic.db"
+TURSO_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "").strip()
 TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "")
 TG_CHANNEL_ID = os.getenv("TG_STORAGE_CHANNEL_ID", "")
 TG_ADMIN_ID = os.getenv("TG_ADMIN_CHAT_ID", "")
@@ -162,7 +162,10 @@ _IMG_HTTPX = httpx.Client(
 
 
 def get_db():
-    return libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
+    u = TURSO_URL if TURSO_URL else "file:comic.db"
+    if u.startswith("file:") or u.startswith("sqlite:"):
+        return libsql_client.create_client_sync(url=u)
+    return libsql_client.create_client_sync(url=u, auth_token=TURSO_TOKEN or None)
 
 
 def db_exec(db_state: dict, sql: str, args: list | None = None):
