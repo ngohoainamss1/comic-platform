@@ -332,6 +332,16 @@ def ensure_watchlist_schema(db_state: dict):
     )
     db_exec(
         db_state,
+        """
+        CREATE TABLE IF NOT EXISTS site_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+    )
+    db_exec(
+        db_state,
         "CREATE INDEX IF NOT EXISTS idx_watchlist_due ON comic_watchlists(status, next_check_at ASC, priority DESC)",
     )
     try:
