@@ -26,23 +26,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           HMAC_SECRET_KEY: ${{ secrets.HMAC_SECRET_KEY }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: |
           jq -n \
-            --arg turso_url "$TURSO_DATABASE_URL" \
-            --arg turso_token "$TURSO_AUTH_TOKEN" \
             --arg hmac "$HMAC_SECRET_KEY" \
             --arg tg_token "$TG_BOT_TOKEN" \
             --arg gh_token "$GH_TOKEN" \
             --arg gh_repo "$GH_BACKUP_REPO" \
             '{
-              TURSO_DATABASE_URL: $turso_url,
-              TURSO_AUTH_TOKEN: $turso_token,
               HMAC_SECRET_KEY: $hmac,
               TG_BOT_TOKEN: $tg_token,
               GH_TOKEN: $gh_token,
