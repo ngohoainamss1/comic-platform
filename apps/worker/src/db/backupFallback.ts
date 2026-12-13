@@ -66,10 +66,25 @@ export interface BackupSettingsPayload {
   spotlights: Array<Record<string, unknown>>;
 }
 
+const _MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
+const MEM_TTL_MS = 120_000;
+const MEM_MAX_ENTRIES = 150;
+
+export function isEdgeCatalogEnabled(env: Env): boolean {
+  return Boolean(env.GH_BACKUP_REPO && env.GH_TOKEN && env.CATALOG_SOURCE !== 'd1');
+}
+
 export async function fetchBackupJson<T>(env: Env, repoPath: string): Promise<T | null> {
   if (!env.GH_BACKUP_REPO || !env.GH_TOKEN) return null;
 
   const cleanPath = repoPath.replace(/^\/+/, '');
+  const memKey = `${env.GH_BACKUP_REPO}/${cleanPath}`;
+  const now = Date.now();
+  const memHit = _MEM_CACHE.get(memKey);
+  if (memHit && memHit.expiresAt > now) {
+    return memHit.data as T;
+  }
+
   const cache = (caches as unknown as { default?: Cache }).default;
   const cacheKey = new Request(`https://backup-cache.internal/${env.GH_BACKUP_REPO}/${cleanPath}`, {
     method: 'GET',
@@ -79,7 +94,13 @@ export async function fetchBackupJson<T>(env: Env, repoPath: string): Promise<T 
     try {
       const hit = await cache.match(cacheKey);
       if (hit) {
-        return (await hit.json()) as T;
+        const parsed = (await hit.json()) as T;
+        if (_MEM_CACHE.size >= MEM_MAX_ENTRIES) {
+          const oldestKey = _MEM_CACHE.keys().next().value;
+          if (oldestKey) _MEM_CACHE.delete(oldestKey);
+        }
+        _MEM_CACHE.set(memKey, { data: parsed, expiresAt: now + MEM_TTL_MS });
+        return parsed;
       }
     } catch {
       // Ignore cache read error
@@ -102,6 +123,12 @@ export async function fetchBackupJson<T>(env: Env, repoPath: string): Promise<T 
 
   const text = await resp.text();
   const parsed = JSON.parse(text) as T;
+
+  if (_MEM_CACHE.size >= MEM_MAX_ENTRIES) {
+    const oldestKey = _MEM_CACHE.keys().next().value;
+    if (oldestKey) _MEM_CACHE.delete(oldestKey);
+  }
+  _MEM_CACHE.set(memKey, { data: parsed, expiresAt: now + MEM_TTL_MS });
 
   if (cache) {
     try {

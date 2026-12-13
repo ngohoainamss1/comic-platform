@@ -12,6 +12,7 @@ export interface Env {
   ADMIN_PASSWORD?: string;
   GH_WORKFLOW_REPO?: string;
   ALLOWED_ORIGINS?: string;
+  CATALOG_SOURCE?: string;
 }
 
 export interface ComicRow {

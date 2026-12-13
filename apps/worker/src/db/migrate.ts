@@ -134,6 +134,8 @@ export async function ensureSchemaMigrated(db: any): Promise<void> {
       `ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL`,
       `ALTER TABLE chapters ADD COLUMN pages_json TEXT DEFAULT '[]'`,
       `CREATE INDEX IF NOT EXISTS idx_comics_translator ON comics(translator_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_comic_genres_genre ON comic_genres(genre_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_chapters_comic_num ON chapters(comic_id, chapter_number DESC)`,
     ];
     for (const stmt of alterStatements) {
       try {

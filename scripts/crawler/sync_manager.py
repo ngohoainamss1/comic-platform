@@ -1548,7 +1548,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             if len(pending_gh_files) >= 120:
                 _flush_github_backup()
 
-            # Nếu bộ truyện hiện tại đã cào xong hết chap pending, đồng bộ lên D1 ngay để web hiển thị tức thì
+            # Nếu bộ truyện hiện tại đã cào xong hết chap pending, đẩy snapshot lên GitHub Edge Store ngay (0 D1 quota)
             cur_slug = str(jobs_res.rows[0][2])
             rem_for_comic = db_exec(
                 db_state,
@@ -1557,8 +1557,17 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             ).rows
             if not rem_for_comic or int(rem_for_comic[0][0]) == 0:
                 _flush_github_backup()
+                if GH_BACKUP_REPO and GH_TOKEN:
+                    try:
+                        import subprocess
+                        edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
+                        if os.path.exists(edge_script):
+                            print(f"[Live Publish | GitHub Edge] Bộ '{cur_slug}' đã hoàn tất -> cập nhật Edge Catalog (0 D1 reads/writes)...")
+                            subprocess.run([sys.executable, edge_script, "--source", "sqlite", "--best-effort"], cwd=_PROJECT_ROOT, check=False)
+                    except Exception as live_err:
+                        print(f"[Cảnh báo Live Publish] {live_err}")
                 if (
-                    os.getenv("DISABLE_AUTO_D1_SYNC", "0").strip() != "1"
+                    os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
                     and os.getenv("CF_ACCOUNT_ID", "").strip()
                     and os.getenv("CF_API_TOKEN", "").strip()
                 ):
@@ -1566,10 +1575,10 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         import subprocess
                         sync_script = os.path.join(_PROJECT_ROOT, "scripts", "sync_sqlite_to_d1.py")
                         if os.path.exists(sync_script):
-                            print(f"[Live Publish] Bộ '{cur_slug}' đã hoàn tất -> đồng bộ lên D1...")
+                            print(f"[D1 Sync] Đồng bộ '{cur_slug}' lên D1...")
                             subprocess.run([sys.executable, sync_script, "--skip-backup"], cwd=_PROJECT_ROOT, check=False)
                     except Exception as live_err:
-                        print(f"[Cảnh báo Live Publish] {live_err}")
+                        print(f"[Cảnh báo D1 Sync] {live_err}")
 
             # Nếu không còn đủ tối thiểu 45s hoặc không phải vòng liên tục thì thoát an toàn
             if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
@@ -1627,7 +1636,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             pass
 
         if (
-            os.getenv("DISABLE_AUTO_D1_SYNC", "0").strip() != "1"
+            os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
             and os.getenv("CF_ACCOUNT_ID", "").strip()
             and os.getenv("CF_API_TOKEN", "").strip()
         ):
@@ -1639,6 +1648,15 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                     subprocess.run([sys.executable, sync_script], cwd=_PROJECT_ROOT, check=False)
             except Exception as sync_err:
                 print(f"[Cảnh báo D1 Delta-Sync] {sync_err}")
+        elif GH_BACKUP_REPO and GH_TOKEN:
+            try:
+                import subprocess
+                edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
+                if os.path.exists(edge_script):
+                    print("[GitHub Edge Publish] Đang cập nhật Edge Catalog JSON (0 D1 quota)...")
+                    subprocess.run([sys.executable, edge_script, "--source", "sqlite", "--best-effort"], cwd=_PROJECT_ROOT, check=False)
+            except Exception as edge_err:
+                print(f"[Cảnh báo GitHub Edge] {edge_err}")
 
 
 if __name__ == "__main__":

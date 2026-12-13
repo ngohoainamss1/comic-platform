@@ -10,6 +10,7 @@ import {
   fallbackGetGenres,
   fallbackGetLeaderboard,
   fallbackGetSettings,
+  isEdgeCatalogEnabled,
 } from '../db/backupFallback';
 import { signImageUrl } from '../utils/crypto';
 
@@ -54,6 +55,14 @@ async function resolveCoverUrl(db: any, env: Env, comicId: number, cf: string, c
 export const apiRoutes = new Hono<{ Bindings: Env }>();
 
 apiRoutes.get('/settings/public', async (c) => {
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetSettings(c.env).catch(() => null);
+    if (edge?.settings) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      return c.json({ success: true, data: edge.settings });
+    }
+  }
   try {
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
@@ -91,13 +100,22 @@ apiRoutes.get('/settings/public', async (c) => {
 });
 
 apiRoutes.get('/genres', async (c) => {
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetGenres(c.env).catch(() => null);
+    if (edge) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+      return c.json({ success: true, data: edge });
+    }
+  }
   try {
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
     const result = await db.execute(`
       SELECT g.id, g.slug, g.name, g.description,
-             (SELECT COUNT(*) FROM comic_genres cg WHERE cg.genre_id = g.id) AS comic_count
+             COALESCE(cnt.c, 0) AS comic_count
       FROM genres g
+      LEFT JOIN (SELECT genre_id, COUNT(*) AS c FROM comic_genres GROUP BY genre_id) cnt ON cnt.genre_id = g.id
       ORDER BY g.name ASC
     `);
     c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
@@ -131,6 +149,32 @@ apiRoutes.get('/comics', async (c) => {
 
   const incSlugs = incRaw ? incRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
   const excSlugs = excRaw ? excRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetComics(c.env, {
+      page,
+      limit,
+      q,
+      sort,
+      status,
+      authorSlug,
+      translatorSlug,
+      character,
+      doujinshi,
+      featured,
+      incSlugs,
+      excSlugs,
+    }).catch(() => null);
+    if (edge) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+      return c.json({
+        success: true,
+        data: edge.items,
+        pagination: edge.pagination,
+      });
+    }
+  }
 
   try {
     const db = getDb(c.env);
@@ -307,8 +351,16 @@ apiRoutes.get('/comics', async (c) => {
 });
 
 apiRoutes.get('/comics/:slug', async (c) => {
+  const slug = c.req.param('slug');
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetComicBySlug(c.env, slug).catch(() => null);
+    if (edge) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+      return c.json({ success: true, data: edge });
+    }
+  }
   try {
-    const slug = c.req.param('slug');
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
 
@@ -473,11 +525,19 @@ apiRoutes.get('/comics/:slug', async (c) => {
 });
 
 apiRoutes.get('/chapters/:id/pages', async (c) => {
-  try {
-    const chapterId = Number(c.req.param('id'));
-    if (!Number.isFinite(chapterId) || chapterId <= 0) {
-      return c.json({ success: false, message: 'Mã chương không hợp lệ.' }, 400);
+  const chapterId = Number(c.req.param('id'));
+  if (!Number.isFinite(chapterId) || chapterId <= 0) {
+    return c.json({ success: false, message: 'Mã chương không hợp lệ.' }, 400);
+  }
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetChapterPages(c.env, chapterId).catch(() => null);
+    if (edge) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      return c.json({ success: true, data: edge });
     }
+  }
+  try {
     const db = getDb(c.env);
     const chapterRes = await db.execute({
       sql: `SELECT ch.id, ch.comic_id, ch.chapter_number, ch.title, ch.pages_json, c.slug AS comic_slug, c.title AS comic_title
@@ -656,10 +716,18 @@ apiRoutes.post('/reports', async (c) => {
 });
 
 apiRoutes.get('/leaderboard/:category', async (c) => {
+  const category = c.req.param('category');
+  const period = c.req.query('period') || 'daily';
+  const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
+  if (isEdgeCatalogEnabled(c.env) && category !== 'member') {
+    const edge = await fallbackGetLeaderboard(c.env, category, period, page).catch(() => null);
+    if (edge) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      return c.json({ success: true, data: edge });
+    }
+  }
   try {
-    const category = c.req.param('category');
-    const period = c.req.query('period') || 'daily';
-    const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
     const limit = 30;
     const offset = (page - 1) * limit;
 
@@ -861,6 +929,14 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
 });
 
 apiRoutes.get('/spotlights', async (c) => {
+  if (isEdgeCatalogEnabled(c.env)) {
+    const edge = await fallbackGetSettings(c.env).catch(() => null);
+    if (edge?.spotlights) {
+      c.header('X-Data-Source', 'github-edge');
+      c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      return c.json({ success: true, data: edge.spotlights });
+    }
+  }
   try {
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
