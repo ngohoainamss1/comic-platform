@@ -452,24 +452,28 @@ def mark_watchlist_error(db_state: dict, watchlist_id: int):
 
 def heal_stale_failed_jobs(db_state: dict, force_all: bool = False) -> int:
     """Tự động hồi sinh các job lỗi cũ (> 12h) để thử cào lại khi CDN nguồn ổn định."""
-    if force_all:
-        count_res = db_exec(db_state, "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count >= 3")
+    try:
+        if force_all:
+            count_res = db_exec(db_state, "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count >= 3")
+            count = int(count_res.rows[0][0]) if count_res.rows else 0
+            if count > 0:
+                db_exec(db_state, "UPDATE sync_jobs SET retry_count = 0 WHERE status = 'pending' AND retry_count >= 3")
+            return count
+
+        count_res = db_exec(
+            db_state,
+            "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count >= 3 AND created_at <= datetime('now', '-12 hours')",
+        )
         count = int(count_res.rows[0][0]) if count_res.rows else 0
         if count > 0:
-            db_exec(db_state, "UPDATE sync_jobs SET retry_count = 0 WHERE status = 'pending' AND retry_count >= 3")
+            db_exec(
+                db_state,
+                "UPDATE sync_jobs SET retry_count = 0, created_at = CURRENT_TIMESTAMP WHERE status = 'pending' AND retry_count >= 3 AND created_at <= datetime('now', '-12 hours')",
+            )
         return count
-
-    count_res = db_exec(
-        db_state,
-        "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count >= 3 AND created_at <= datetime('now', '-12 hours')",
-    )
-    count = int(count_res.rows[0][0]) if count_res.rows else 0
-    if count > 0:
-        db_exec(
-            db_state,
-            "UPDATE sync_jobs SET retry_count = 0, created_at = CURRENT_TIMESTAMP WHERE status = 'pending' AND retry_count >= 3 AND created_at <= datetime('now', '-12 hours')",
-        )
-    return count
+    except Exception as e:
+        print(f"[Cảnh báo heal_stale_failed_jobs] {e}")
+        return 0
 
 
 def send_admin_telegram(message: str):
