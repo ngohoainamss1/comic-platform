@@ -143,7 +143,10 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const saved = localStorage.getItem('vr_reader_theme') as ReadTheme | null;
     return saved && ['oled', 'dim', 'warm'].includes(saved) ? saved : 'oled';
   });
-  const [gapMode, setGapMode] = useState<boolean>(() => localStorage.getItem('vr_reader_gap') === '1');
+  const [gapMode, setGapMode] = useState<boolean>(() => {
+    const saved = localStorage.getItem('vr_reader_gap');
+    return saved === null ? true : saved === '1';
+  });
   const [readDir, setReadDir] = useState<'ltr' | 'rtl'>(() =>
     localStorage.getItem('vr_reader_dir') === 'rtl' ? 'rtl' : 'ltr'
   );
@@ -499,7 +502,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <div
             ref={verticalContainerRef}
             style={{ width: `${maxWidthPct}%` }}
-            className={`max-w-4xl mx-auto flex flex-col items-center ${gapMode ? 'gap-3 px-2' : 'gap-0'}`}
+            className={`max-w-4xl mx-auto flex flex-col items-center ${gapMode ? 'gap-4 px-2' : 'gap-0'}`}
           >
             {data.pages.map((p, idx) => {
               const baseUrl = resolveAssetUrl(p.url);
@@ -511,7 +514,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   src={finalUrl}
                   alt={`Trang ${idx + 1}`}
                   loading={idx < 3 ? 'eager' : 'lazy'}
-                  className="w-full h-auto block select-none bg-zinc-900/40"
+                  className="w-full h-auto block select-none bg-black shadow-[0_4px_20px_rgba(0,0,0,0.8)]"
                 />
               );
             })}
