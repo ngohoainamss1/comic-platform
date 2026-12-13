@@ -1395,12 +1395,23 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         continue
                     adapter = get_adapter(base_url, feed_url)
                     try:
-                        targets = [i.url for i in adapter.fetch_catalog_pages(max_pages=pages_to_scan, oldest_first=oldest_first)]
+                        cursor_key = f"crawler_oldest_page_source_{src_id}"
+                        cursor_row = db_exec(db_state, "SELECT value FROM site_settings WHERE key = ? LIMIT 1", [cursor_key]).rows
+                        start_page = max(1, int(cursor_row[0][0] or 1)) if cursor_row else 1
+                        scan_pages = 1 if oldest_first else pages_to_scan
+                        targets = [
+                            i.url for i in adapter.fetch_catalog_pages(
+                                max_pages=scan_pages,
+                                oldest_first=oldest_first,
+                                start_page=start_page,
+                            )
+                        ]
                         if oldest_first:
                             targets = targets[:max_comics]
                         breaker.record_success(base_url)
                         direction = "cũ → mới" if oldest_first else "mới → cũ"
-                        print(f"[Catalog Discovery | {direction}] Nguồn {feed_url}: thu được {len(targets)} truyện từ {pages_to_scan} trang.")
+                        page_note = f"trang nguồn {start_page}" if oldest_first else f"{pages_to_scan} trang"
+                        print(f"[Catalog Discovery | {direction}] Nguồn {feed_url}: thu được {len(targets)} truyện từ {page_note}.")
                     except SourceBlockedError as b_err:
                         breaker.record_block(base_url, str(b_err))
                         print(f"[Nguồn bị chặn] {feed_url}: {b_err}")
@@ -1429,6 +1440,21 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                                         print(f"[Lỗi luồng Catalog] {err}")
 
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
+                    if oldest_first:
+                        if targets:
+                            db_exec(
+                                db_state,
+                                "INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+                                [cursor_key, str(start_page + 1)],
+                            )
+                            print(f"[Oldest Cursor] Đã lưu trang tiếp theo: {start_page + 1}.")
+                        else:
+                            db_exec(
+                                db_state,
+                                "INSERT INTO site_settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = CURRENT_TIMESTAMP",
+                                [cursor_key],
+                            )
+                            print("[Oldest Cursor] Đã đến hết catalog nguồn; quay lại trang cũ nhất.")
 
             if mode == "oldest-discovery":
                 print("[Oldest Discovery] Đã xếp sync_jobs theo thứ tự cũ → mới. Không cào chap trong workflow này.")

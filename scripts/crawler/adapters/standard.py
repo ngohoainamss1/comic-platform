@@ -177,7 +177,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             raise blocked_err
         raise RuntimeError(f"GET thất bại ({url}): {last_err}")
 
-    def fetch_catalog_pages(self, max_pages: int = 1, oldest_first: bool = False) -> list[ComicSummary]:
+    def fetch_catalog_pages(self, max_pages: int = 1, oldest_first: bool = False, start_page: int = 1) -> list[ComicSummary]:
         """Quét catalog. oldest_first dùng thứ tự thời gian tăng dần của nguồn khi nguồn hỗ trợ sort=oldest."""
         all_results: list[ComicSummary] = []
         seen_urls: set[str] = set()
@@ -186,7 +186,8 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             sep = "&" if "?" in orig_feed else "?"
             orig_feed = f"{orig_feed}{sep}sort=oldest"
 
-        for page_num in range(1, max(1, max_pages) + 1):
+        start_page = max(1, int(start_page or 1))
+        for page_num in range(start_page, start_page + max(1, max_pages)):
             if page_num == 1:
                 page_url = orig_feed
             else:

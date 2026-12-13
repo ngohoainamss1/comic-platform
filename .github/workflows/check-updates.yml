@@ -1,8 +1,6 @@
 name: Check New Chapters & Auto-Discover New Comics
 
 on:
-  schedule:
-    - cron: '15,45 * * * *'
   workflow_dispatch:
     inputs:
       discovery_pages:
@@ -39,7 +37,7 @@ jobs:
         run: |
           python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Kiểm tra chap mới & phát hiện truyện mới để cào tự động
+      - name: Kiểm tra watchlist thủ công (không tự khám phá truyện mới để giữ thứ tự cũ → mới)
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -63,5 +61,5 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             export CRAWLER_MAX_RUNTIME_SECONDS=9000
           fi
-          python -m scripts.crawler.sync_manager --mode check-updates --max-chapters 300
+          python -m scripts.crawler.sync_manager --mode watch-only --max-chapters 1
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

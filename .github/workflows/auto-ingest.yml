@@ -20,7 +20,7 @@ on:
       max_comics:
         description: 'Số lượng truyện tối đa cào trong 1 lần chạy'
         required: false
-        default: '50'
+        default: '40'
 
 concurrency:
   group: vinareader-auto-ingest
@@ -67,7 +67,7 @@ jobs:
           CRAWLER_SCAN_WORKERS: '1'
           CRAWLER_DISCOVERY_PAGES: '10'
           CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
-          CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '50' }}
+          CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '40' }}
           CRAWLER_MAX_RUNTIME_SECONDS: '15000'
         run: |
           RUN_MODE="${{ github.event.inputs.mode }}"
