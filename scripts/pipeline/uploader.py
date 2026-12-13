@@ -40,25 +40,48 @@ def _handle_tg_response(res: httpx.Response):
     retry=retry_if_exception_type((RateLimitError, httpx.RequestError)),
 )
 def upload_to_telegram(file_path: str, bot_token: str, channel_id: str, caption: str = "") -> str:
-    url = f"https://api.telegram.org/bot{bot_token}/sendDocument"
+    tokens = [t.strip() for t in bot_token.replace(",", " ").split() if t.strip()]
+    if not tokens:
+        tokens = [bot_token]
+
     filename = os.path.basename(file_path)
+    last_err = None
 
-    with open(file_path, "rb") as f:
-        files = {"document": (filename, f, "image/avif")}
-        data = {"chat_id": channel_id, "caption": caption[:1000]}
-        res = _HTTP_POOL.post(url, data=data, files=files, timeout=45.0)
+    for idx, token in enumerate(tokens):
+        url = f"https://api.telegram.org/bot{token}/sendDocument"
+        try:
+            with open(file_path, "rb") as f:
+                files = {"document": (filename, f, "image/avif")}
+                data = {"chat_id": channel_id, "caption": caption[:1000]}
+                res = _HTTP_POOL.post(url, data=data, files=files, timeout=45.0)
 
-    result = _handle_tg_response(res)
-    doc = result.get("document") or result.get("sticker") or result.get("photo") or result.get("video")
-    if not doc or "file_id" not in doc:
-        # Fallback search in result dict values if nested differently
-        for k, v in result.items():
-            if isinstance(v, list) and v and isinstance(v[-1], dict) and "file_id" in v[-1]:
-                return v[-1]["file_id"]
-            if isinstance(v, dict) and "file_id" in v:
-                return v["file_id"]
-        raise RuntimeError(f"Không nhận được file_id từ Telegram: {result}")
-    return doc["file_id"]
+            if res.status_code in (401, 403, 404):
+                # Token không hợp lệ hoặc bot chưa được add làm admin vào channel -> thử token tiếp theo
+                last_err = RuntimeError(f"Telegram HTTP {res.status_code} với token #{idx+1}: {res.text[:200]}")
+                continue
+
+            result = _handle_tg_response(res)
+            doc = result.get("document") or result.get("sticker") or result.get("photo") or result.get("video")
+            if not doc or "file_id" not in doc:
+                for k, v in result.items():
+                    if isinstance(v, list) and v and isinstance(v[-1], dict) and "file_id" in v[-1]:
+                        return v[-1]["file_id"]
+                    if isinstance(v, dict) and "file_id" in v:
+                        return v["file_id"]
+                raise RuntimeError(f"Không nhận được file_id từ Telegram: {result}")
+            return doc["file_id"]
+        except RateLimitError:
+            raise
+        except httpx.RequestError as req_err:
+            last_err = req_err
+            continue
+        except Exception as e:
+            if "404" in str(e) or "401" in str(e) or "403" in str(e):
+                last_err = e
+                continue
+            raise
+
+    raise RuntimeError(f"Tất cả các bot token đều thất bại khi upload ảnh lên Telegram. Lỗi cuối: {last_err}")
 
 
 @retry(
