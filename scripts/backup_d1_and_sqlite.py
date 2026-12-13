@@ -574,16 +574,28 @@ def push_backup_to_github(data_files: dict[str, bytes], manifest_files: dict[str
         def _create_blob(item: tuple[str, bytes]) -> tuple[str, str]:
             p, raw = item
             b64 = base64.b64encode(raw).decode("utf-8")
-            res = client.post(
-                f"{base_api}/git/blobs",
-                headers=headers,
-                json={"content": b64, "encoding": "base64"},
-            )
-            res.raise_for_status()
-            return p, res.json()["sha"]
+            for attempt in range(1, 6):
+                try:
+                    time.sleep(0.05 * attempt)
+                    res = client.post(
+                        f"{base_api}/git/blobs",
+                        headers=headers,
+                        json={"content": b64, "encoding": "base64"},
+                        timeout=30.0,
+                    )
+                    if res.status_code in (403, 429):
+                        time.sleep(1.0 * attempt)
+                        continue
+                    res.raise_for_status()
+                    return p, res.json()["sha"]
+                except Exception as e:
+                    if attempt == 5:
+                        raise
+                    time.sleep(0.5 * attempt)
+            raise RuntimeError(f"Failed to create blob for {p} after 5 attempts")
 
         tree_entries = []
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             for p, blob_sha in pool.map(_create_blob, files_to_upload.items()):
                 tree_entries.append({"path": p, "mode": "100644", "type": "blob", "sha": blob_sha})
 
