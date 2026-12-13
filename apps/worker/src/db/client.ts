@@ -1,15 +1,31 @@
-import { createClient, type Client } from '@libsql/client/web';
 import type { Env } from '../types';
 
-import { createClient, type Client } from '@libsql/client/web';
-import type { Env } from '../types';
+export interface D1ClientWrapper {
+  execute(stmtOrSql: string | { sql: string; args?: unknown[] }, maybeArgs?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+}
 
-export function getDb(env: Env): Client {
-  const url = (env.TURSO_DATABASE_URL || '').trim();
-  const authToken = (env.TURSO_AUTH_TOKEN || '').trim();
-
-  return createClient({
-    url: url ? url.replace('libsql://', 'https://') : 'https://comic-db-ngohoainamss1.aws-ap-southeast-1.turso.io',
-    authToken: authToken || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTUwMjUyTS...',
-  });
+export function getDb(env: Env): any {
+  if (!env.DB) {
+    throw new Error('Cloudflare D1 binding (env.DB) is not configured in wrangler.toml or environment.');
+  }
+  const d1 = env.DB;
+  return {
+    async execute(stmtOrSql, maybeArgs) {
+      let sql = '';
+      let args: unknown[] = [];
+      if (typeof stmtOrSql === 'string') {
+        sql = stmtOrSql;
+        args = maybeArgs || [];
+      } else {
+        sql = stmtOrSql.sql;
+        args = stmtOrSql.args || [];
+      }
+      const stmt = d1.prepare(sql);
+      const bound = args.length > 0 ? stmt.bind(...args) : stmt;
+      const res = await bound.all();
+      return {
+        rows: (res.results || []) as Record<string, unknown>[],
+      };
+    },
+  };
 }

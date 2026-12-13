@@ -1,8 +1,6 @@
-import type { Client } from '@libsql/client/web';
-
 let migrated = false;
 
-export async function ensureSchemaMigrated(db: Client): Promise<void> {
+export async function ensureSchemaMigrated(db: any): Promise<void> {
   if (migrated) return;
   try {
     const statements = [
