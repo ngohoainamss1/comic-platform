@@ -38,16 +38,16 @@ adminRoutes.get('/stats', async (c) => {
       await Promise.all([
         db.execute(
           'SELECT COUNT(*) AS total, COALESCE(SUM(views_day),0) AS v_day, COALESCE(SUM(views_week),0) AS v_week, COALESCE(SUM(views_month),0) AS v_month, COALESCE(SUM(views_total),0) AS v_total, SUM(CASE WHEN COALESCE(is_hidden,0)=1 THEN 1 ELSE 0 END) AS hidden_cnt, SUM(CASE WHEN COALESCE(is_featured,0)=1 THEN 1 ELSE 0 END) AS featured_cnt FROM comics'
-        ),
-        db.execute('SELECT COUNT(*) AS total FROM chapters'),
-        db.execute('SELECT COUNT(*) AS total FROM chapter_pages'),
+        ).catch(() => ({ rows: [{ total: 0, v_day: 0, v_week: 0, v_month: 0, v_total: 0, hidden_cnt: 0, featured_cnt: 0 }] })),
+        db.execute('SELECT COUNT(*) AS total FROM chapters').catch(() => ({ rows: [{ total: 0 }] })),
+        db.execute('SELECT COUNT(*) AS total FROM chapter_pages').catch(() => ({ rows: [{ total: 0 }] })),
         db.execute(
           "SELECT SUM(CASE WHEN status='pending' AND retry_count < 3 THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status='pending' AND retry_count >= 3 THEN 1 ELSE 0 END) AS failed, SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published FROM sync_jobs"
-        ),
-        db.execute("SELECT COUNT(*) AS open_reports FROM chapter_reports WHERE status = 'open'"),
-        db.execute("SELECT COUNT(*) AS active_wl FROM comic_watchlists WHERE status = 'active'"),
-        db.execute('SELECT COUNT(*) AS total, SUM(CASE WHEN is_active=1 THEN 1 ELSE 0 END) AS active FROM sync_sources'),
-        db.execute('SELECT id, slug, title, views_day, views_total, updated_at FROM comics ORDER BY updated_at DESC LIMIT 8'),
+        ).catch(() => ({ rows: [{ pending: 0, failed: 0, published: 0 }] })),
+        db.execute("SELECT COUNT(*) AS open_reports FROM chapter_reports WHERE status = 'open'").catch(() => ({ rows: [{ open_reports: 0 }] })),
+        db.execute("SELECT COUNT(*) AS active_wl FROM comic_watchlists WHERE status = 'active'").catch(() => ({ rows: [{ active_wl: 0 }] })),
+        db.execute('SELECT COUNT(*) AS total, SUM(CASE WHEN is_active=1 THEN 1 ELSE 0 END) AS active FROM sync_sources').catch(() => ({ rows: [{ total: 0, active: 0 }] })),
+        db.execute('SELECT id, slug, title, views_day, views_total, updated_at FROM comics ORDER BY updated_at DESC LIMIT 8').catch(() => ({ rows: [] })),
       ]);
     const cRow = comicsRes.rows[0] || {};
     const jRow = jobsRes.rows[0] || {};
@@ -74,8 +74,8 @@ adminRoutes.get('/stats', async (c) => {
         recent_comics: recentComicsRes.rows,
       },
     });
-  } catch {
-    return c.json({ success: false, message: 'Không thể tải thống kê hệ thống.' }, 500);
+  } catch (err: any) {
+    return c.json({ success: false, message: err?.message || 'Không thể tải thống kê hệ thống.' }, 500);
   }
 });
 
