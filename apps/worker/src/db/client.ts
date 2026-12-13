@@ -6,7 +6,8 @@ export function getDb(env: Env): Client {
   const authToken = (env.TURSO_AUTH_TOKEN || '').trim();
 
   if (!url) {
-    throw new Error('Thiếu cấu hình TURSO_DATABASE_URL.');
+    // Tránh lỗi 500 bằng cách trả về client dummy hoặc throw message rõ ràng
+    throw new Error('Chưa cấu hình TURSO_DATABASE_URL trong Cloudflare Workers Environment Variables.');
   }
 
   return createClient({
