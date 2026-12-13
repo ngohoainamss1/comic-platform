@@ -1435,10 +1435,11 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
+            # Ưu tiên cào các bộ có ít chương trước (<= 10 chương), nếu không còn thì mới cào các bộ dài
             next_comic_res = db_exec(
                 db_state,
                 f"""
-                SELECT j.comic_slug
+                SELECT j.comic_slug, COUNT(*) AS pending_cnt
                 FROM sync_jobs j
                 JOIN sync_sources s ON j.source_id = s.id
                 LEFT JOIN comics c ON c.slug = j.comic_slug
@@ -1447,7 +1448,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                   AND j.retry_count < 3
                   {filter_clause}
                 GROUP BY j.comic_slug
-                ORDER BY COALESCE(MAX(w.priority), 5) DESC, MIN(j.id) ASC
+                ORDER BY CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC, COUNT(*) ASC, COALESCE(MAX(w.priority), 5) DESC, MIN(j.id) ASC
                 LIMIT 1
                 """,
             )
