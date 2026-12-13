@@ -54,10 +54,12 @@ CRAWLER_COOKIE = os.getenv("CRAWLER_COOKIE", "").strip()
 CRAWLER_PROXY = os.getenv("CRAWLER_PROXY", "").strip()
 TEMP_DIR = os.path.join(tempfile.gettempdir(), "comic_ingest_work")
 
-CHAPTER_WORKERS = int(os.getenv("CRAWLER_CHAPTER_WORKERS", "6"))
-IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "6"))
-BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "60"))
-WATCHLIST_SCAN_LIMIT = int(os.getenv("CRAWLER_WATCHLIST_LIMIT", "35"))
+CHAPTER_WORKERS = int(os.getenv("CRAWLER_CHAPTER_WORKERS", "8"))
+IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "10"))
+SCAN_WORKERS = int(os.getenv("CRAWLER_SCAN_WORKERS", "6"))
+DISCOVERY_PAGES = int(os.getenv("CRAWLER_DISCOVERY_PAGES", "3"))
+BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "80"))
+WATCHLIST_SCAN_LIMIT = int(os.getenv("CRAWLER_WATCHLIST_LIMIT", "45"))
 MAX_RUNTIME_SECONDS = int(os.getenv("CRAWLER_MAX_RUNTIME_SECONDS", "1140"))
 AVIF_MAX_WIDTH = int(os.getenv("AVIF_MAX_WIDTH", "1440"))
 AVIF_QUALITY = int(os.getenv("AVIF_QUALITY", "80"))
@@ -220,6 +222,25 @@ def ensure_watchlist_schema(db_state: dict):
         db_exec(db_state, "ALTER TABLE comics ADD COLUMN translator TEXT DEFAULT ''")
     except Exception:
         pass
+    db_exec(
+        db_state,
+        """
+        CREATE TABLE IF NOT EXISTS translators (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slug TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL
+        )
+        """,
+    )
+    for col_sql in (
+        "ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL",
+        "ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''",
+        "ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''",
+    ):
+        try:
+            db_exec(db_state, col_sql)
+        except Exception:
+            pass
     try:
         db_exec(db_state, "ALTER TABLE comics ADD COLUMN likes_count INTEGER DEFAULT 0")
     except Exception:
@@ -609,14 +630,28 @@ def _upload_cover(detail, slug: str, page_url: str) -> tuple[str, str]:
         return "", ""
 
 
+def sync_translator(db_state: dict, translator_name: str) -> int | None:
+    clean_name = re.sub(r"\s+", " ", (translator_name or "")).strip()
+    if not clean_name or clean_name.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "-"}:
+        return None
+    primary = clean_name.split(",")[0].strip()
+    t_slug = normalize_vn_slug(primary)
+    if not t_slug:
+        return None
+    db_exec(db_state, "INSERT OR IGNORE INTO translators (slug, name) VALUES (?, ?)", [t_slug, primary])
+    row = db_exec(db_state, "SELECT id FROM translators WHERE slug = ? LIMIT 1", [t_slug]).rows
+    return int(row[0][0]) if row else None
+
+
 def sync_author(db_state: dict, author_name: str) -> int | None:
     clean_name = re.sub(r"\s+", " ", (author_name or "")).strip()
     if not clean_name or clean_name.lower() in {"đang cập nhật", "updating", "unknown", "n/a", "chưa rõ", "-"}:
         return None
-    a_slug = normalize_vn_slug(clean_name)
+    primary = clean_name.split(",")[0].strip()
+    a_slug = normalize_vn_slug(primary)
     if not a_slug:
         return None
-    db_exec(db_state, "INSERT OR IGNORE INTO authors (slug, name) VALUES (?, ?)", [a_slug, clean_name])
+    db_exec(db_state, "INSERT OR IGNORE INTO authors (slug, name) VALUES (?, ?)", [a_slug, primary])
     row = db_exec(db_state, "SELECT id FROM authors WHERE slug = ? LIMIT 1", [a_slug]).rows
     return int(row[0][0]) if row else None
 
@@ -689,11 +724,14 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
     slug = normalize_vn_slug(detail.title)
     author_id = sync_author(db_state, getattr(detail, "author", ""))
     translator = getattr(detail, "translator", "")
+    translator_id = sync_translator(db_state, translator)
+    doujinshi = getattr(detail, "doujinshi", "")
+    characters = getattr(detail, "characters", "")
     likes_count = getattr(detail, "likes_count", 0)
 
     existing = db_exec(
         db_state,
-        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator, likes_count FROM comics WHERE slug = ? LIMIT 1",
+        "SELECT id, cover_file_id, status, description, alt_titles, author_id, translator, translator_id, doujinshi, characters, likes_count FROM comics WHERE slug = ? LIMIT 1",
         [slug],
     )
     if existing.rows:
@@ -704,6 +742,9 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         old_alt = str(existing.rows[0][4] or "")
         old_author_id = existing.rows[0][5]
         old_translator = str(existing.rows[0][6] or "")
+        old_translator_id = existing.rows[0][7]
+        old_doujinshi = str(existing.rows[0][8] or "")
+        old_characters = str(existing.rows[0][9] or "")
 
         updates = []
         params = []
@@ -727,6 +768,15 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
         if translator and not old_translator:
             updates.append("translator = ?")
             params.append(translator)
+        if translator_id is not None and not old_translator_id:
+            updates.append("translator_id = ?")
+            params.append(translator_id)
+        if doujinshi and not old_doujinshi:
+            updates.append("doujinshi = ?")
+            params.append(doujinshi)
+        if characters and not old_characters:
+            updates.append("characters = ?")
+            params.append(characters)
         if likes_count > 0:
             updates.append("likes_count = ?")
             params.append(likes_count)
@@ -741,8 +791,8 @@ def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str
     tg_id, gh_path = _upload_cover(detail, slug, page_url)
     db_exec(
         db_state,
-        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator, likes_count],
+        "INSERT INTO comics (slug, title, alt_titles, description, cover_file_id, cover_gh_path, status, author_id, translator, translator_id, doujinshi, characters, likes_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [slug, detail.title, detail.alt_titles, detail.description, tg_id, gh_path, detail.status, author_id, translator, translator_id, doujinshi, characters, likes_count],
     )
     comic_id = int(db_exec(db_state, "SELECT id FROM comics WHERE slug = ? LIMIT 1", [slug]).rows[0][0])
     sync_comic_genres(db_state, comic_id, detail.genres)
@@ -1003,11 +1053,13 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 return
 
             comic_id, slug, is_new = ensure_comic_exists(db_state, detail, target_scan_url)
-            comic_cache[slug] = (comic_id, detail.title)
-            if slug not in target_slugs:
-                target_slugs.append(slug)
+            with _STATE_LOCK:
+                comic_cache[slug] = (comic_id, detail.title)
+                if slug not in target_slugs:
+                    target_slugs.append(slug)
+                if is_new:
+                    new_comics_log.append(detail.title)
             if is_new:
-                new_comics_log.append(detail.title)
                 print(f"[Tạo truyện mới] {detail.title} ({len(detail.chapters)} chương)")
 
             if specific_chap_num is not None:
@@ -1165,14 +1217,29 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 ).rows
 
             if wl_rows:
-                print(f"[Smart Watchlist] Có {len(wl_rows)} bộ truyện đến lịch kiểm tra chap mới...")
-                for row in wl_rows:
-                    wl_id, src_id, c_url, b_url, f_url = int(row[0]), int(row[1]), str(row[2]), str(row[3]), str(row[4])
-                    watchlist_checked_count += 1
-                    scan_comic_url(src_id, b_url, f_url, c_url, watchlist_id=wl_id)
+                print(f"[Smart Watchlist] Đang quét song song {len(wl_rows)} bộ truyện đến lịch kiểm tra ({SCAN_WORKERS} luồng)...")
+                with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as scan_pool:
+                    wl_futs = [
+                        scan_pool.submit(
+                            scan_comic_url,
+                            int(row[1]),
+                            str(row[3]),
+                            str(row[4]),
+                            str(row[2]),
+                            int(row[0]),
+                        )
+                        for row in wl_rows
+                    ]
+                    for fut in wl_futs:
+                        try:
+                            fut.result()
+                            watchlist_checked_count += 1
+                        except Exception as err:
+                            print(f"[Lỗi luồng Watchlist] {err}")
 
-            # 2B. Quét nguồn RSS / Trang chủ đang bật (nếu không phải watch-only)
+            # 2B. Quét nguồn RSS / Trang chủ / Danh sách đa trang đang bật (nếu không phải watch-only)
             if mode in ("auto", "deep-sweep"):
+                pages_to_scan = max(DISCOVERY_PAGES, 10) if mode == "deep-sweep" else DISCOVERY_PAGES
                 sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
                 for src in sources:
                     src_id, _, base_url, feed_url = int(src[0]), str(src[1]), str(src[2]), str(src[3])
@@ -1180,8 +1247,9 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         continue
                     adapter = get_adapter(base_url, feed_url)
                     try:
-                        targets = [i.url for i in adapter.fetch_latest_updates()]
+                        targets = [i.url for i in adapter.fetch_catalog_pages(max_pages=pages_to_scan)]
                         breaker.record_success(base_url)
+                        print(f"[Catalog Discovery] Nguồn {feed_url}: thu được {len(targets)} truyện từ {pages_to_scan} trang.")
                     except SourceBlockedError as b_err:
                         breaker.record_block(base_url, str(b_err))
                         print(f"[Nguồn bị chặn] {feed_url}: {b_err}")
@@ -1190,64 +1258,113 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         print(f"[Lỗi đọc feed] {feed_url}: {e}")
                         continue
 
-                    for comic_url in targets:
-                        scan_comic_url(src_id, base_url, feed_url, comic_url)
+                    if targets:
+                        with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as cat_pool:
+                            cat_futs = [
+                                cat_pool.submit(scan_comic_url, src_id, base_url, feed_url, comic_url)
+                                for comic_url in targets
+                            ]
+                            for fut in cat_futs:
+                                try:
+                                    fut.result()
+                                except Exception as err:
+                                    print(f"[Lỗi luồng Catalog] {err}")
 
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
 
-        # 3. Lấy danh sách chương cần xử lý từ sync_jobs
-        if mode == "process-jobs":
-            print("[Process Jobs Mode] Lấy toàn bộ các job đang chờ xử lý từ sync_jobs...")
-            jobs_res = db_exec(
-                db_state,
-                """
-                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
-                FROM sync_jobs j
-                JOIN sync_sources s ON j.source_id = s.id
-                LEFT JOIN comics c ON c.slug = j.comic_slug
-                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
-                WHERE j.status = 'pending'
-                  AND j.retry_count < 3
-                ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
-                LIMIT ?
-                """,
-                [max_chapters],
-            )
-        elif mode == "single-url":
-            if not target_slugs:
-                print("[Dừng] Không lấy được danh sách chương từ URL đã nhập.")
-                return
-            db_exec(db_state, "UPDATE sync_jobs SET retry_count = 0 WHERE status = 'pending' AND comic_slug = ?", [target_slugs[0]])
-            jobs_res = db_exec(
-                db_state,
-                "SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url "
-                "FROM sync_jobs j JOIN sync_sources s ON j.source_id = s.id "
-                "WHERE j.status = 'pending' AND j.comic_slug = ? "
-                "ORDER BY j.chapter_number ASC, j.created_at ASC LIMIT ?",
-                [target_slugs[0], max_chapters],
-            )
-        else:
-            # Ưu tiên cả các bộ có trong Watchlist (kể cả source is_active=0) và các source is_active=1
-            jobs_res = db_exec(
-                db_state,
-                """
-                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
-                FROM sync_jobs j
-                JOIN sync_sources s ON j.source_id = s.id
-                LEFT JOIN comics c ON c.slug = j.comic_slug
-                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
-                WHERE j.status = 'pending'
-                  AND j.retry_count < 3
-                  AND (s.is_active = 1 OR w.status = 'active')
-                ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
-                LIMIT ?
-                """,
-                [max_chapters],
-            )
+        # 3. Vòng lặp xử lý liên tục toàn bộ hàng đợi sync_jobs đến khi hết hoặc chạm Time-Budget an toàn
+        def _fetch_next_jobs_batch():
+            if mode == "process-jobs":
+                return db_exec(
+                    db_state,
+                    """
+                    SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
+                    FROM sync_jobs j
+                    JOIN sync_sources s ON j.source_id = s.id
+                    LEFT JOIN comics c ON c.slug = j.comic_slug
+                    LEFT JOIN comic_watchlists w ON w.comic_id = c.id
+                    WHERE j.status = 'pending'
+                      AND j.retry_count < 3
+                    ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
+                    LIMIT ?
+                    """,
+                    [max_chapters],
+                )
+            elif mode == "single-url":
+                if not target_slugs:
+                    return None
+                db_exec(db_state, "UPDATE sync_jobs SET retry_count = 0 WHERE status = 'pending' AND comic_slug = ?", [target_slugs[0]])
+                return db_exec(
+                    db_state,
+                    "SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url "
+                    "FROM sync_jobs j JOIN sync_sources s ON j.source_id = s.id "
+                    "WHERE j.status = 'pending' AND j.comic_slug = ? "
+                    "ORDER BY j.chapter_number ASC, j.created_at ASC LIMIT ?",
+                    [target_slugs[0], max_chapters],
+                )
+            else:
+                return db_exec(
+                    db_state,
+                    """
+                    SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
+                    FROM sync_jobs j
+                    JOIN sync_sources s ON j.source_id = s.id
+                    LEFT JOIN comics c ON c.slug = j.comic_slug
+                    LEFT JOIN comic_watchlists w ON w.comic_id = c.id
+                    WHERE j.status = 'pending'
+                      AND j.retry_count < 3
+                      AND (s.is_active = 1 OR w.status = 'active')
+                    ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
+                    LIMIT ?
+                    """,
+                    [max_chapters],
+                )
 
-        if jobs_res.rows:
+        def _flush_github_backup():
+            nonlocal pending_gh_files
+            with _STATE_LOCK:
+                files_to_push = list(pending_gh_files)
+                pending_gh_files = []
+                cur_published = sum(len(chaps) for chaps in published_by_comic.values())
+            if not files_to_push:
+                return
+            gh_t0 = time.time()
+            print(f"[GitHub Backup] Đang đẩy {len(files_to_push)} trang vào 1 commit...")
+            try:
+                upload_batch_to_github_backup(
+                    files_to_push,
+                    GH_BACKUP_REPO,
+                    GH_TOKEN,
+                    commit_message=f"backup: batch {cur_published} chapters ({len(files_to_push)} pages)",
+                )
+                print(f"[GitHub Backup] Hoàn tất trong {time.time() - gh_t0:.1f}s.")
+            except Exception as gh_err:
+                print(f"[Cảnh báo GitHub Backup] Không thể đẩy backup lên GitHub (ảnh đã lưu thành công trên Telegram & Turso): {gh_err}")
+            finally:
+                for local_fp, _ in files_to_push:
+                    wdir = os.path.dirname(os.path.dirname(local_fp))
+                    if os.path.basename(wdir).startswith("job_") and os.path.exists(wdir):
+                        shutil.rmtree(wdir, ignore_errors=True)
+
+        batch_round = 0
+        while not stop_event.is_set():
+            if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
+                stop_event.set()
+                break
+            jobs_res = _fetch_next_jobs_batch()
+            if jobs_res is None:
+                if batch_round == 0:
+                    print("[Dừng] Không lấy được danh sách chương từ URL đã nhập.")
+                    return
+                break
+            if not jobs_res.rows:
+                if batch_round == 0:
+                    print("[Hoàn tất] Không còn chương nào đang chờ xử lý.")
+                break
+
+            batch_round += 1
             print(
-                f"[Tăng tốc {CHAPTER_WORKERS}x{IMAGE_WORKERS} | Trang {SLICE_TARGET_HEIGHT}px] "
+                f"[Đợt {batch_round} | Tăng tốc {CHAPTER_WORKERS}x{IMAGE_WORKERS} | Trang {SLICE_TARGET_HEIGHT}px] "
                 f"Bắt đầu xử lý {len(jobs_res.rows)} chương..."
             )
             with ThreadPoolExecutor(max_workers=CHAPTER_WORKERS) as chapter_pool:
@@ -1268,24 +1385,23 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 ]
                 for fut in futs:
                     fut.result()
-        else:
-            print("[Hoàn tất] Không còn chương nào đang chờ xử lý.")
 
-        # 4. Đẩy GitHub Backup trong 1 commit duy nhất (luôn chạy kể cả khi chạm Time-Budget)
+            if len(pending_gh_files) >= 120:
+                _flush_github_backup()
+
+            # Nếu không còn đủ tối thiểu 45s hoặc không phải vòng liên tục thì thoát an toàn
+            if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
+                stop_event.set()
+                break
+            # Nếu toàn bộ nguồn đang bị Circuit Breaker ngắt hết, dừng vòng lặp tránh spin
+            if breaker.tripped_hosts() and len(jobs_res.rows) > 0:
+                rem_check = db_exec(db_state, "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count < 3").rows
+                if not rem_check or int(rem_check[0][0]) == 0:
+                    break
+
+        # 4. Đẩy nốt GitHub Backup còn lại
+        _flush_github_backup()
         total_published = sum(len(chaps) for chaps in published_by_comic.values())
-        if pending_gh_files:
-            gh_t0 = time.time()
-            print(f"[GitHub Backup] Đang đẩy {len(pending_gh_files)} trang vào 1 commit duy nhất...")
-            try:
-                upload_batch_to_github_backup(
-                    pending_gh_files,
-                    GH_BACKUP_REPO,
-                    GH_TOKEN,
-                    commit_message=f"backup: batch {total_published} chapters ({len(pending_gh_files)} pages)",
-                )
-                print(f"[GitHub Backup] Hoàn tất trong {time.time() - gh_t0:.1f}s.")
-            except Exception as gh_err:
-                print(f"[Cảnh báo GitHub Backup] Không thể đẩy backup lên GitHub (ảnh đã lưu thành công trên Telegram & Turso): {gh_err}")
 
         # 5. Đếm hàng đợi còn tồn
         remain_res = db_exec(db_state, "SELECT COUNT(*) FROM sync_jobs WHERE status = 'pending' AND retry_count < 3")

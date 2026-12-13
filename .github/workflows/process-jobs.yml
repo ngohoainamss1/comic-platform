@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       max_chapters:
-        description: 'Số lượng chương tối đa xử lý trong phiên (Batch Limit)'
+        description: 'Số lượng chương tối đa mỗi đợt xử lý (Batch Limit)'
         required: false
-        default: '500'
+        default: '200'
       chapter_workers:
         description: 'Số luồng cào chương đồng thời (Chapter Workers)'
         required: false
@@ -17,6 +17,10 @@ on:
         description: 'Số luồng tải ảnh đồng thời (Image Workers)'
         required: false
         default: '12'
+
+concurrency:
+  group: vinareader-process-jobs
+  cancel-in-progress: false
 
 jobs:
   process-jobs:

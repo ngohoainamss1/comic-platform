@@ -9,6 +9,14 @@ on:
         description: 'URL bộ truyện cần cào ngay (để trống nếu quét tất cả nguồn)'
         required: false
         default: ''
+      mode:
+        description: 'Chế độ chạy (auto / deep-sweep / watch-only / process-jobs)'
+        required: false
+        default: 'auto'
+
+concurrency:
+  group: vinareader-auto-ingest
+  cancel-in-progress: false
 
 jobs:
   ingest:
@@ -28,7 +36,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Chạy Crawler tự động cào, nén AVIF & xuất bản
+      - name: Chạy Crawler tự động cào, nén AVIF & xuất bản liên tục
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
@@ -39,15 +47,22 @@ jobs:
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
+          CRAWLER_CHAPTER_WORKERS: '10'
+          CRAWLER_IMAGE_WORKERS: '10'
+          CRAWLER_SCAN_WORKERS: '6'
+          CRAWLER_DISCOVERY_PAGES: '3'
+          CRAWLER_BATCH_LIMIT: '120'
+          CRAWLER_MAX_RUNTIME_SECONDS: '1500'
         run: |
           COMIC_URL="${{ github.event.inputs.comic_url }}"
+          RUN_MODE="${{ github.event.inputs.mode }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             export CRAWLER_MAX_RUNTIME_SECONDS=18000
-            export CRAWLER_BATCH_LIMIT=500
+            export CRAWLER_BATCH_LIMIT=200
+            export CRAWLER_DISCOVERY_PAGES=10
           fi
           if [ -z "$COMIC_URL" ]; then
-            python -m scripts.crawler.sync_manager --mode auto
+            python -m scripts.crawler.sync_manager --mode "${RUN_MODE:-auto}"
           else
             python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL"
           fi
-          

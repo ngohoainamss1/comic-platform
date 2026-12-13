@@ -5,7 +5,7 @@ import json
 import time
 import random
 import threading
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, quote
 import httpx
 import feedparser
 from bs4 import BeautifulSoup
@@ -159,12 +159,49 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             raise blocked_err
         raise RuntimeError(f"GET thất bại ({url}): {last_err}")
 
-    def fetch_latest_updates(self) -> list[ComicSummary]:
-        if "/truyen-tranh/" in self.feed_url:
-            return [ComicSummary(title="", url=self.feed_url)]
+    def fetch_catalog_pages(self, max_pages: int = 1) -> list[ComicSummary]:
+        """Quét nhiều trang danh sách/cập nhật để tự động phát hiện toàn bộ truyện mới và cũ."""
+        all_results: list[ComicSummary] = []
+        seen_urls: set[str] = set()
+        orig_feed = self.feed_url
 
-        if self.feed_url.endswith(".xml") or "rss" in self.feed_url or "feed" in self.feed_url:
-            feed = feedparser.parse(self.feed_url)
+        for page_num in range(1, max(1, max_pages) + 1):
+            if page_num == 1:
+                page_url = orig_feed
+            else:
+                sep = "&" if "?" in orig_feed else "?"
+                page_url = f"{orig_feed}{sep}page={page_num}"
+
+            try:
+                items = self._fetch_feed_page(page_url)
+            except Exception as err:
+                print(f"[Catalog Page {page_num}] Lỗi tải {page_url}: {err}")
+                break
+
+            if not items:
+                break
+
+            added_this_page = 0
+            for item in items:
+                clean_u = item.url.split("?")[0].rstrip("/")
+                if clean_u not in seen_urls:
+                    seen_urls.add(clean_u)
+                    all_results.append(item)
+                    added_this_page += 1
+            if added_this_page == 0:
+                break
+
+        return all_results
+
+    def fetch_latest_updates(self) -> list[ComicSummary]:
+        return self.fetch_catalog_pages(max_pages=1)
+
+    def _fetch_feed_page(self, target_url: str) -> list[ComicSummary]:
+        if "/truyen-tranh/" in target_url or "/truyen-hentai/" in target_url:
+            return [ComicSummary(title="", url=target_url)]
+
+        if target_url.endswith(".xml") or "rss" in target_url or "feed" in target_url:
+            feed = feedparser.parse(target_url)
             items: list[ComicSummary] = []
             for entry in feed.entries[:30]:
                 title = entry.get("title", "").strip()
@@ -173,7 +210,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                     items.append(ComicSummary(title=title, url=self._normalize_url(link, self.base_url)))
             return items
 
-        html = self._get(self.feed_url)
+        html = self._get(target_url)
         soup = BeautifulSoup(html, "html.parser")
         results: list[ComicSummary] = []
         seen_urls: set[str] = set()
@@ -185,7 +222,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             if not link_el:
                 continue
 
-            href = self._normalize_url(link_el.get("href", ""), self.feed_url)
+            href = self._normalize_url(link_el.get("href", ""), target_url)
             title = (title_el.get_text(strip=True) if title_el else link_el.get("title", "")).strip()
             cover = ""
             if img_el:
@@ -197,21 +234,25 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                     or ""
                 )
                 if raw_cov and not raw_cov.startswith("data:"):
-                    cover = self._normalize_url(raw_cov, self.feed_url)
+                    cover = self._normalize_url(raw_cov, target_url)
 
             if title and href and href not in seen_urls:
                 seen_urls.add(href)
                 results.append(ComicSummary(title=title, url=href, cover_url=cover))
 
         if results:
-            return results[:30]
+            return results[:50]
 
         # Fallback cho các trang Tailwind / React Router (vd: vinahentai.love)
         for a_el in soup.select("a[href*='/truyen-hentai/'], a[href*='/truyen-tranh/'], a[href*='/manga/']"):
             raw_href = (a_el.get("href") or "").strip()
             if not raw_href or any(seg in raw_href.lower() for seg in ("/chap", "/chuong", "/chapter", "/oneshot")):
                 continue
-            href = self._normalize_url(raw_href, self.feed_url)
+            # Chỉ lấy link truyện gốc (2 segments path: /truyen-hentai/<slug>)
+            path_segs = [s for s in urlparse(self._normalize_url(raw_href, target_url)).path.split("/") if s]
+            if len(path_segs) > 2:
+                continue
+            href = self._normalize_url(raw_href, target_url)
             if href in seen_urls:
                 continue
             img_el = a_el.select_one("img")
@@ -234,11 +275,11 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                     or ""
                 )
                 if raw_cov and not raw_cov.startswith("data:"):
-                    cover = self._normalize_url(raw_cov, self.feed_url)
+                    cover = self._normalize_url(raw_cov, target_url)
             seen_urls.add(href)
             results.append(ComicSummary(title=title, url=href, cover_url=cover))
 
-        return results[:30]
+        return results[:50]
 
     def _parse_chapter_entries(self, soup: BeautifulSoup, page_url: str) -> list[ChapterInfo]:
         chapters: list[ChapterInfo] = []
@@ -349,9 +390,159 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 continue
         return []
 
+    def _resolve_rr_val(self, arr: list, val, depth: int = 0):
+        if depth > 4:
+            return None
+        if isinstance(val, int):
+            if val < 0:
+                return None
+            if 0 <= val < len(arr):
+                v = arr[val]
+                if isinstance(v, list):
+                    if len(v) == 2 and v[0] == "D":
+                        return v[1]
+                    return [self._resolve_rr_val(arr, x, depth + 1) for x in v]
+                if isinstance(v, dict):
+                    return self._resolve_rr_dict(arr, v, depth + 1)
+                return v
+        if isinstance(val, list):
+            return [self._resolve_rr_val(arr, x, depth + 1) for x in val]
+        if isinstance(val, dict):
+            return self._resolve_rr_dict(arr, val, depth + 1)
+        return val
+
+    def _resolve_rr_dict(self, arr: list, d: dict, depth: int = 0) -> dict:
+        out = {}
+        arr_len = len(arr)
+        for rk, rv in d.items():
+            if isinstance(rk, str) and rk.startswith("_") and rk[1:].isdigit():
+                kidx = int(rk[1:])
+                kname = arr[kidx] if 0 <= kidx < arr_len else rk
+            else:
+                kname = rk
+            out[kname] = self._resolve_rr_val(arr, rv, depth)
+        return out
+
+    def _extract_rr_comic_metadata(self, soup: BeautifulSoup, comic_url: str) -> ComicDetail | None:
+        """Giải mã React Router Turbo Stream để lấy metadata & danh sách chương chính xác 100%."""
+        arrays = self._extract_rr_stream_arrays(soup)
+        if not arrays:
+            return None
+
+        origin = self._origin_of(comic_url).rstrip("/")
+        url_slug = urlparse(comic_url).path.rstrip("/").split("/")[-1].lower()
+
+        for arr in arrays:
+            for item in arr:
+                if not isinstance(item, dict):
+                    continue
+                rd = self._resolve_rr_dict(arr, item, depth=0)
+                if "manga" not in rd or "chapters" not in rd or not isinstance(rd.get("manga"), dict):
+                    continue
+
+                manga = rd["manga"]
+                m_slug = str(manga.get("slug") or url_slug).strip()
+                if url_slug and m_slug.lower() != url_slug:
+                    continue
+
+                title = str(manga.get("title") or "").strip()
+                if not title:
+                    continue
+
+                alt_raw = manga.get("alternateTitle") or manga.get("otherNames") or ""
+                if isinstance(alt_raw, list):
+                    alt_titles = ", ".join(str(x).strip() for x in alt_raw if str(x).strip())
+                else:
+                    alt_titles = str(alt_raw or "").strip()
+
+                description = str(manga.get("description") or "").strip()
+
+                poster = str(manga.get("poster") or manga.get("shareImage") or "").strip()
+                if not poster and isinstance(manga.get("posterVariants"), dict):
+                    pv = manga["posterVariants"]
+                    poster = str(pv.get("w575") or pv.get("w360") or pv.get("original") or "").strip()
+                cover_url = self._normalize_url(poster, comic_url) if poster else ""
+
+                raw_status = manga.get("status")
+                status = "completed" if raw_status in (2, "2", "completed", "Completed") else "ongoing"
+
+                genre_map = rd.get("genreDisplayMap") if isinstance(rd.get("genreDisplayMap"), dict) else {}
+                raw_genres = manga.get("genres") or []
+                genres: list[str] = []
+                seen_g: set[str] = set()
+                if isinstance(raw_genres, list):
+                    for g_slug in raw_genres:
+                        g_key = str(g_slug or "").strip()
+                        if not g_key:
+                            continue
+                        g_display = str(genre_map.get(g_key) or g_key).strip()
+                        low_g = g_display.lower()
+                        if g_display and low_g not in seen_g:
+                            seen_g.add(low_g)
+                            genres.append(g_display)
+
+                def _join_names(val) -> str:
+                    if isinstance(val, list):
+                        clean_items = [str(x).strip() for x in val if str(x).strip()]
+                        return ", ".join(dict.fromkeys(clean_items))
+                    return str(val or "").strip()
+
+                author = _join_names(manga.get("authorNames")) or _join_names(manga.get("author"))
+                translator = _join_names(manga.get("translatorNames")) or _join_names(manga.get("translationTeam"))
+                doujinshi = _join_names(manga.get("doujinshiNames"))
+                characters = _join_names(manga.get("characterNames"))
+
+                likes_count = 0
+                try:
+                    likes_count = int(manga.get("likeNumber") or 0)
+                except Exception:
+                    likes_count = 0
+
+                chapters: list[ChapterInfo] = []
+                seen_nums: set[float] = set()
+                raw_chaps = rd.get("chapters") or []
+                if isinstance(raw_chaps, list):
+                    for ch in raw_chaps:
+                        if not isinstance(ch, dict):
+                            continue
+                        ch_slug = str(ch.get("slug") or "").strip()
+                        if not ch_slug:
+                            continue
+                        try:
+                            ch_num = float(ch.get("chapterNumber"))
+                        except Exception:
+                            continue
+                        ch_title = str(ch.get("title") or f"Chap {ch_num:g}").strip()
+                        ch_url = f"{origin}/truyen-hentai/{m_slug}/{quote(ch_slug, safe='-_')}"
+                        if ch_num not in seen_nums:
+                            seen_nums.add(ch_num)
+                            chapters.append(ChapterInfo(chapter_number=ch_num, title=ch_title, url=ch_url))
+
+                chapters.sort(key=lambda c: c.chapter_number)
+                if chapters:
+                    return ComicDetail(
+                        title=title,
+                        alt_titles=alt_titles,
+                        description=description,
+                        cover_url=cover_url,
+                        status=status,
+                        genres=genres,
+                        chapters=chapters,
+                        author=author,
+                        translator=translator,
+                        doujinshi=doujinshi,
+                        characters=characters,
+                        likes_count=likes_count,
+                    )
+        return None
+
     def fetch_comic_metadata(self, comic_url: str) -> ComicDetail:
         html = self._get(comic_url, referer=self._origin_of(comic_url))
         soup = BeautifulSoup(html, "html.parser")
+
+        rr_detail = self._extract_rr_comic_metadata(soup, comic_url)
+        if rr_detail is not None:
+            return rr_detail
 
         title_el = soup.select_one("h1.title-detail, h1, .comic-title, .post-title")
         title = title_el.get_text(strip=True) if title_el else "Truyện Chưa Đặt Tên"
