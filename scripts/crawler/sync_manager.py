@@ -1279,8 +1279,10 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             if healed_count > 0:
                 print(f"[Auto-Healing] Đã hồi sinh {healed_count} chương lỗi cũ để thử lại.")
 
-        # 2. Quét theo chế độ
-        if mode == "backfill-genres":
+        # 2. Quét theo chế độ (Nếu là process-jobs, bỏ qua bước tìm kiếm/discovery, nhảy thẳng vào cào chap)
+        if mode == "process-jobs":
+            print("[Process Jobs Mode] Bỏ qua tìm kiếm, tiến hành cào thẳng hàng đợi sync_jobs...")
+        elif mode == "backfill-genres":
             bf_rows = db_exec(
                 db_state,
                 """
@@ -1383,7 +1385,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                             print(f"[Lỗi luồng Watchlist] {err}")
 
             # 2B. Quét nguồn RSS / Trang chủ / Danh sách đa trang đang bật (nếu không phải watch-only)
-            if mode in ("auto", "deep-sweep", "check-updates"):
+            if mode in ("auto", "deep-sweep", "check-updates") and mode != "process-jobs":
                 pages_to_scan = max(DISCOVERY_PAGES, 10) if mode == "deep-sweep" else DISCOVERY_PAGES
                 sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
                 for src in sources:

@@ -47,7 +47,7 @@ jobs:
         run: |
           python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Chạy Crawler hợp nhất (cào xong toàn bộ chap từng truyện, song song, tự đổi domain)
+      - name: Chạy Crawler cào thẳng chap (Mode process-jobs)
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -62,20 +62,17 @@ jobs:
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
           CRAWLER_CHAPTER_WORKERS: '12'
           CRAWLER_IMAGE_WORKERS: '12'
-          CRAWLER_SCAN_WORKERS: '8'
-          CRAWLER_DISCOVERY_PAGES: '4'
+          CRAWLER_DISCOVERY_PAGES: '1'
           CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
-          CRAWLER_MAX_RUNTIME_SECONDS: '1500'
+          CRAWLER_MAX_RUNTIME_SECONDS: '15000'
         run: |
-          COMIC_URL="${{ github.event.inputs.comic_url }}"
           RUN_MODE="${{ github.event.inputs.mode }}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            export CRAWLER_MAX_RUNTIME_SECONDS=18000
-            export CRAWLER_DISCOVERY_PAGES=10
+          if [ -z "$RUN_MODE" ] || [ "$RUN_MODE" = "auto" ]; then
+            RUN_MODE="process-jobs"
           fi
-          if [ -z "$COMIC_URL" ]; then
-            python -m scripts.crawler.sync_manager --mode "${RUN_MODE:-auto}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
+            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           else
-            python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
+            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           fi
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
