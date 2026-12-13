@@ -42,8 +42,6 @@ jobs:
 
       - name: Chạy xử lý hàng đợi sync_jobs với tốc độ cao nhất và thời gian lâu nhất
         env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
           TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
