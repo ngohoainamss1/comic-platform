@@ -1167,6 +1167,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
     adapters: dict[str, StandardHtmlRssAdapter] = {}
     watchlist_checked_count = 0
     healed_count = 0
+    processed_comics_set: set[str] = set()
 
     if single_comic_url:
         mode = "single-url"
