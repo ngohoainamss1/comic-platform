@@ -46,11 +46,17 @@ def upload_to_telegram(file_path: str, bot_token: str, channel_id: str, caption:
     with open(file_path, "rb") as f:
         files = {"document": (filename, f, "image/avif")}
         data = {"chat_id": channel_id, "caption": caption[:1000]}
-        res = _HTTP_POOL.post(url, data=data, files=files)
+        res = _HTTP_POOL.post(url, data=data, files=files, timeout=45.0)
 
     result = _handle_tg_response(res)
-    doc = result.get("document") or result.get("sticker")
+    doc = result.get("document") or result.get("sticker") or result.get("photo") or result.get("video")
     if not doc or "file_id" not in doc:
+        # Fallback search in result dict values if nested differently
+        for k, v in result.items():
+            if isinstance(v, list) and v and isinstance(v[-1], dict) and "file_id" in v[-1]:
+                return v[-1]["file_id"]
+            if isinstance(v, dict) and "file_id" in v:
+                return v["file_id"]
         raise RuntimeError(f"Không nhận được file_id từ Telegram: {result}")
     return doc["file_id"]
 
@@ -116,14 +122,26 @@ def upload_batch_to_telegram(
     channel_id: str,
     chunk_size: int = 10,
 ) -> list[str]:
-    all_ids: list[str] = []
-    for start in range(0, len(items), chunk_size):
-        chunk = items[start : start + chunk_size]
-        chunk_ids = _send_telegram_media_chunk(chunk, bot_token, channel_id)
-        all_ids.extend(chunk_ids)
-        if start + chunk_size < len(items):
-            time.sleep(0.35)
-    return all_ids
+    """Tải lên đồng thời (concurrent) các trang ảnh lên Telegram để tăng tốc độ tối đa."""
+    if not items:
+        return []
+
+    # Nếu số lượng ít, gửi đơn lẻ song song bằng ThreadPoolExecutor
+    tokens = [t.strip() for t in bot_token.replace(",", " ").split() if t.strip()]
+    if not tokens:
+        tokens = [bot_token]
+
+    def _upload_single_indexed(idx_item: tuple[int, tuple[str, str]]) -> tuple[int, str]:
+        idx, (fp, cap) = idx_item
+        token = tokens[idx % len(tokens)]
+        fid = upload_to_telegram(fp, token, channel_id, caption=cap)
+        return idx, fid
+
+    with ThreadPoolExecutor(max_workers=min(16, len(items))) as pool:
+        futures = [pool.submit(_upload_single_indexed, (i, item)) for i, item in enumerate(items)]
+        results = [f.result() for f in futures]
+    results.sort(key=lambda x: x[0])
+    return [fid for _, fid in results]
 
 
 @retry(
