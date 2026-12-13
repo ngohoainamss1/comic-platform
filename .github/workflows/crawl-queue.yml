@@ -1,0 +1,60 @@
+name: Crawl Pending Chapters Queue
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      max_comics:
+        description: 'Số bộ truyện tối đa cào trong 1 lần chạy'
+        required: false
+        default: '25'
+      max_chapters:
+        description: 'Số chương tối đa của mỗi bộ trong lần chạy'
+        required: false
+        default: '50'
+
+concurrency:
+  group: vinareader-crawl-queue
+  cancel-in-progress: false
+
+jobs:
+  crawl-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements.txt'
+      - name: Cài đặt Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Khôi phục catalog và hàng đợi từ GitHub Edge Backup
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+        run: python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
+      - name: Cào chap trong sync_jobs (ít chap trước, cũ trước)
+        env:
+          TURSO_DATABASE_URL: 'file:comic.db'
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
+          TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+          CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
+          CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
+          CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
+          CRAWLER_CHAPTER_WORKERS: '8'
+          CRAWLER_IMAGE_WORKERS: '10'
+          CRAWLER_MAX_RUNTIME_SECONDS: '12600'
+        run: |
+          python -m scripts.crawler.sync_manager \
+            --mode process-jobs \
+            --max-comics "${{ github.event.inputs.max_comics || '25' }}" \
+            --max-chapters "${{ github.event.inputs.max_chapters || '50' }}"
+          python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

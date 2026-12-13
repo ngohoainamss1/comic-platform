@@ -1,4 +1,4 @@
-name: Unified Auto-Ingest & Continuous Crawler
+name: Unified Auto-Ingest & Continuous Crawler (Oldest First)
 
 on:
   schedule:
@@ -10,9 +10,9 @@ on:
         required: false
         default: ''
       mode:
-        description: 'Chế độ chạy (auto / deep-sweep / process-jobs / backfill-genres)'
+        description: 'Chế độ discovery: oldest-discovery (mặc định) quét nguồn từ truyện cũ đến mới'
         required: false
-        default: 'auto'
+        default: 'oldest-discovery'
       max_chapters:
         description: 'Số chương tối đa mỗi truyện/đợt'
         required: false
@@ -51,7 +51,7 @@ jobs:
         run: |
           python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Chạy Crawler cào thẳng chap (Mode process-jobs)
+      - name: Xếp catalog nguồn từ truyện cũ đến mới vào sync_jobs
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -64,21 +64,19 @@ jobs:
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
-          CRAWLER_CHAPTER_WORKERS: '12'
-          CRAWLER_IMAGE_WORKERS: '12'
-          CRAWLER_DISCOVERY_PAGES: '1'
+          CRAWLER_SCAN_WORKERS: '1'
+          CRAWLER_DISCOVERY_PAGES: '10'
           CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
           CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '50' }}
           CRAWLER_MAX_RUNTIME_SECONDS: '15000'
         run: |
           RUN_MODE="${{ github.event.inputs.mode }}"
-          MAX_COMICS_VAL="${{ github.event.inputs.max_comics || '50' }}"
           if [ -z "$RUN_MODE" ] || [ "$RUN_MODE" = "auto" ]; then
-            RUN_MODE="process-jobs"
+            RUN_MODE="oldest-discovery"
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
             python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           else
-            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}" --max-comics "$MAX_COMICS_VAL"
+            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}" --max-comics "$CRAWLER_MAX_COMICS"
           fi
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

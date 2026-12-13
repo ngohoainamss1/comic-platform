@@ -69,6 +69,8 @@ export interface BackupSettingsPayload {
 const _MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
 const MEM_TTL_MS = 120_000;
 const MEM_MAX_ENTRIES = 150;
+// Bump this only when a destructive catalog reset must immediately invalidate all Edge snapshots.
+const EDGE_CATALOG_CACHE_VERSION = '2026-12-14-reset-v1';
 
 export function isEdgeCatalogEnabled(env: Env): boolean {
   return Boolean(env.GH_BACKUP_REPO && env.GH_TOKEN && env.CATALOG_SOURCE !== 'd1');
@@ -78,7 +80,7 @@ export async function fetchBackupJson<T>(env: Env, repoPath: string): Promise<T 
   if (!env.GH_BACKUP_REPO || !env.GH_TOKEN) return null;
 
   const cleanPath = repoPath.replace(/^\/+/, '');
-  const memKey = `${env.GH_BACKUP_REPO}/${cleanPath}`;
+  const memKey = `${EDGE_CATALOG_CACHE_VERSION}/${env.GH_BACKUP_REPO}/${cleanPath}`;
   const now = Date.now();
   const memHit = _MEM_CACHE.get(memKey);
   if (memHit && memHit.expiresAt > now) {
@@ -86,7 +88,7 @@ export async function fetchBackupJson<T>(env: Env, repoPath: string): Promise<T 
   }
 
   const cache = (caches as unknown as { default?: Cache }).default;
-  const cacheKey = new Request(`https://backup-cache.internal/${env.GH_BACKUP_REPO}/${cleanPath}`, {
+  const cacheKey = new Request(`https://backup-cache.internal/${EDGE_CATALOG_CACHE_VERSION}/${env.GH_BACKUP_REPO}/${cleanPath}`, {
     method: 'GET',
   });
 

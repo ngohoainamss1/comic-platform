@@ -11,6 +11,8 @@ import { getDb } from './db/client';
 import { fallbackGetGenres, fetchBackupJson, isEdgeCatalogEnabled, type BackupCatalogComic } from './db/backupFallback';
 
 const app = new Hono<{ Bindings: Env }>();
+// Bump after a destructive catalog reset to use fresh Cloudflare Edge Cache keys immediately.
+const CATALOG_RESPONSE_CACHE_VERSION = '2026-12-14-reset-v1';
 
 app.use(
   '*',
@@ -153,7 +155,9 @@ app.use('/api/*', async (c, next) => {
   }
   const cache = (caches as unknown as { default?: Cache }).default;
   if (!cache) return next();
-  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  const cacheKeyUrl = new URL(c.req.url);
+  cacheKeyUrl.searchParams.set('__catalog_cache', CATALOG_RESPONSE_CACHE_VERSION);
+  const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
   const cached = await cache.match(cacheKey);
   if (cached) {
     return cached;

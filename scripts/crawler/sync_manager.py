@@ -1274,7 +1274,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
         print(f"[VinaReader Sync v2] Mode={mode} | MaxChapters={max_chapters} | TimeBudget={MAX_RUNTIME_SECONDS}s")
 
         # 1. Tự cứu các job lỗi cũ
-        if mode in ("auto", "deep-sweep", "check-updates"):
+        if mode in ("auto", "deep-sweep", "check-updates", "oldest-discovery"):
             healed_count = heal_stale_failed_jobs(db_state, force_all=(mode == "deep-sweep"))
             if healed_count > 0:
                 print(f"[Auto-Healing] Đã hồi sinh {healed_count} chương lỗi cũ để thử lại.")
@@ -1385,8 +1385,9 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                             print(f"[Lỗi luồng Watchlist] {err}")
 
             # 2B. Quét nguồn RSS / Trang chủ / Danh sách đa trang đang bật (nếu không phải watch-only)
-            if mode in ("auto", "deep-sweep", "check-updates") and mode != "process-jobs":
+            if mode in ("auto", "deep-sweep", "check-updates", "oldest-discovery") and mode != "process-jobs":
                 pages_to_scan = max(DISCOVERY_PAGES, 10) if mode == "deep-sweep" else DISCOVERY_PAGES
+                oldest_first = mode == "oldest-discovery"
                 sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
                 for src in sources:
                     src_id, _, base_url, feed_url = int(src[0]), str(src[1]), str(src[2]), str(src[3])
@@ -1394,9 +1395,12 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         continue
                     adapter = get_adapter(base_url, feed_url)
                     try:
-                        targets = [i.url for i in adapter.fetch_catalog_pages(max_pages=pages_to_scan)]
+                        targets = [i.url for i in adapter.fetch_catalog_pages(max_pages=pages_to_scan, oldest_first=oldest_first)]
+                        if oldest_first:
+                            targets = targets[:max_comics]
                         breaker.record_success(base_url)
-                        print(f"[Catalog Discovery] Nguồn {feed_url}: thu được {len(targets)} truyện từ {pages_to_scan} trang.")
+                        direction = "cũ → mới" if oldest_first else "mới → cũ"
+                        print(f"[Catalog Discovery | {direction}] Nguồn {feed_url}: thu được {len(targets)} truyện từ {pages_to_scan} trang.")
                     except SourceBlockedError as b_err:
                         breaker.record_block(base_url, str(b_err))
                         print(f"[Nguồn bị chặn] {feed_url}: {b_err}")
@@ -1406,18 +1410,29 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                         continue
 
                     if targets:
-                        with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as cat_pool:
-                            cat_futs = [
-                                cat_pool.submit(scan_comic_url, src_id, base_url, feed_url, comic_url)
-                                for comic_url in targets
-                            ]
-                            for fut in cat_futs:
-                                try:
-                                    fut.result()
-                                except Exception as err:
-                                    print(f"[Lỗi luồng Catalog] {err}")
+                        if oldest_first:
+                            # Important: sequential scan preserves source chronology in sync_jobs.created_at.
+                            # The dedicated queue workflow then uses this as deterministic old-first priority.
+                            print("[Catalog Discovery] Đang xếp hàng theo thứ tự truyện cũ → mới...")
+                            for comic_url in targets:
+                                scan_comic_url(src_id, base_url, feed_url, comic_url)
+                        else:
+                            with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as cat_pool:
+                                cat_futs = [
+                                    cat_pool.submit(scan_comic_url, src_id, base_url, feed_url, comic_url)
+                                    for comic_url in targets
+                                ]
+                                for fut in cat_futs:
+                                    try:
+                                        fut.result()
+                                    except Exception as err:
+                                        print(f"[Lỗi luồng Catalog] {err}")
 
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
+
+            if mode == "oldest-discovery":
+                print("[Oldest Discovery] Đã xếp sync_jobs theo thứ tự cũ → mới. Không cào chap trong workflow này.")
+                return
 
         # 3. Vòng lặp xử lý liên tục từng bộ truyện một (cào xong toàn bộ chap của 1 truyện mới chuyển sang truyện khác)
         def _fetch_next_jobs_batch():
@@ -1448,7 +1463,11 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                   AND j.retry_count < 3
                   {filter_clause}
                 GROUP BY j.comic_slug
-                ORDER BY CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC, COUNT(*) ASC, COALESCE(MAX(w.priority), 5) DESC, MIN(j.id) ASC
+                ORDER BY
+                    CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC,
+                    COUNT(*) ASC,
+                    MIN(j.created_at) ASC,
+                    MIN(j.id) ASC
                 LIMIT 1
                 """,
             )
@@ -1666,7 +1685,7 @@ if __name__ == "__main__":
         "--mode",
         type=str,
         default="auto",
-        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres", "process-jobs", "check-updates"],
+        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres", "process-jobs", "check-updates", "oldest-discovery"],
         help="Chế độ chạy crawler",
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")

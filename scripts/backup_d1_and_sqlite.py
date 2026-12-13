@@ -203,6 +203,21 @@ def fetch_all_from_sqlite(db_path: str) -> dict:
         except Exception:
             sync_sources = []
         try:
+            sync_jobs = _rows_to_dicts(
+                conn.execute(
+                    """
+                    SELECT s.name AS source_name, j.comic_slug, j.chapter_number,
+                           j.source_chapter_url, j.chapter_title, j.status, j.retry_count,
+                           j.error_log, j.created_at
+                    FROM sync_jobs j
+                    JOIN sync_sources s ON j.source_id = s.id
+                    ORDER BY j.created_at ASC, j.id ASC
+                    """
+                )
+            )
+        except Exception:
+            sync_jobs = []
+        try:
             watchlists = _rows_to_dicts(
                 conn.execute(
                     """
@@ -232,6 +247,7 @@ def fetch_all_from_sqlite(db_path: str) -> dict:
         "site_settings": site_settings,
         "spotlight_campaigns": spotlights,
         "sync_sources": sync_sources,
+        "sync_jobs": sync_jobs,
         "comic_watchlists": watchlists,
     }
 
@@ -606,7 +622,7 @@ def restore_to_sqlite(snapshot: dict, db_path: str):
         chapter_cols = {row[1] for row in conn.execute("PRAGMA table_info(chapters)").fetchall()}
         if "pages_json" not in chapter_cols:
             conn.execute("ALTER TABLE chapters ADD COLUMN pages_json TEXT DEFAULT '[]'")
-            conn.commit()
+        conn.commit()
         for a in snapshot.get("authors", []):
             conn.execute(
                 "INSERT INTO authors (slug, name) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET name = excluded.name",
@@ -750,6 +766,28 @@ def restore_to_sqlite(snapshot: dict, db_path: str):
                         wl.get("consecutive_errors", 0), wl.get("status", "active"),
                     ),
                 )
+        for job in snapshot.get("sync_jobs", []):
+            s_row = conn.execute("SELECT id FROM sync_sources WHERE name = ? LIMIT 1", (job.get("source_name"),)).fetchone()
+            if not s_row:
+                continue
+            conn.execute(
+                """
+                INSERT INTO sync_jobs (
+                    source_id, comic_slug, chapter_number, source_chapter_url,
+                    chapter_title, status, retry_count, error_log, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_chapter_url) DO UPDATE SET
+                    chapter_title = excluded.chapter_title,
+                    status = CASE WHEN sync_jobs.status = 'published' THEN 'published' ELSE excluded.status END,
+                    retry_count = excluded.retry_count,
+                    error_log = excluded.error_log
+                """,
+                (
+                    s_row[0], job["comic_slug"], job["chapter_number"], job["source_chapter_url"],
+                    job.get("chapter_title", ""), job.get("status", "pending"), job.get("retry_count", 0),
+                    job.get("error_log", ""), job.get("created_at"),
+                ),
+            )
         conn.commit()
     finally:
         conn.close()
