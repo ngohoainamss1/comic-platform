@@ -17,6 +17,10 @@ on:
         description: 'Số chương tối đa mỗi truyện/đợt'
         required: false
         default: '300'
+      max_comics:
+        description: 'Số lượng truyện tối đa cào trong 1 lần chạy'
+        required: false
+        default: '50'
 
 concurrency:
   group: vinareader-auto-ingest
@@ -64,15 +68,17 @@ jobs:
           CRAWLER_IMAGE_WORKERS: '12'
           CRAWLER_DISCOVERY_PAGES: '1'
           CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
+          CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '50' }}
           CRAWLER_MAX_RUNTIME_SECONDS: '15000'
         run: |
           RUN_MODE="${{ github.event.inputs.mode }}"
+          MAX_COMICS_VAL="${{ github.event.inputs.max_comics || '50' }}"
           if [ -z "$RUN_MODE" ] || [ "$RUN_MODE" = "auto" ]; then
             RUN_MODE="process-jobs"
           fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
             python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           else
-            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
+            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}" --max-comics "$MAX_COMICS_VAL"
           fi
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

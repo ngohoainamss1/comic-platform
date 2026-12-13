@@ -1153,7 +1153,7 @@ def is_chapter_url(url: str) -> bool:
     return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
 
 
-def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT):
+def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT, max_comics: int = 100):
     run_t0 = time.monotonic()
     db_state = {"client": get_db()}
     breaker = HostCircuitBreaker(threshold=3)
@@ -1435,7 +1435,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            # Ưu tiên cào các bộ có ít chương trước (<= 10 chương), nếu không còn thì mới cào các bộ dài
+            # Giới hạn số lượng truyện tối đa cào trong 1 lần chạy (max_comics)
             next_comic_res = db_exec(
                 db_state,
                 f"""
@@ -1456,7 +1456,14 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 return _LocalResult([], None, 0)
 
             chosen_slug = str(next_comic_res.rows[0][0])
-            print(f"[Comic Queue] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
+            with _STATE_LOCK:
+                if chosen_slug not in processed_comics_set:
+                    processed_comics_set.add(chosen_slug)
+                    if len(processed_comics_set) > max_comics:
+                        print(f"[Giới hạn] Đã đạt số lượng truyện tối đa trong phiên ({max_comics} bộ). Dừng cào thêm truyện mới.")
+                        return _LocalResult([], None, 0)
+
+            print(f"[Comic Queue ({len(processed_comics_set)}/{max_comics})] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
             return db_exec(
                 db_state,
                 """
@@ -1645,9 +1652,11 @@ if __name__ == "__main__":
         help="Chế độ chạy crawler",
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")
+    parser.add_argument("--max-comics", type=int, default=100, help="Số lượng truyện tối đa cào trong 1 lần chạy")
     args = parser.parse_args()
     run_sync(
         single_comic_url=args.comic_url.strip(),
         mode=args.mode,
         max_chapters=max(1, args.max_chapters),
+        max_comics=max(1, args.max_comics),
     )
