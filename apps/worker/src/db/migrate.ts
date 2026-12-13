@@ -122,17 +122,25 @@ export async function ensureSchemaMigrated(db: any): Promise<void> {
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_cooldown_hours', '6')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_daily_cap', '2')`,
       `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('aff_trigger_chance', '40')`,
-      `ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''`,
-      `ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''`,
-      `ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL`
+      `CREATE INDEX IF NOT EXISTS idx_spotlight_campaigns_active ON spotlight_campaigns(is_active, placement, priority DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_spotlight_clicks_campaign_date ON spotlight_clicks(campaign_id, created_at DESC)`,
     ];
 
-    statements.push(`CREATE INDEX IF NOT EXISTS idx_spotlight_campaigns_active 
-        ON spotlight_campaigns(is_active, placement, priority DESC);
-      CREATE INDEX IF NOT EXISTS idx_spotlight_clicks_campaign_date 
-        ON spotlight_clicks(campaign_id, created_at DESC);
-      CREATE INDEX IF NOT EXISTS idx_comics_translator ON comics(translator_id);`);
     await db.batch(statements, 'write');
+
+    const alterStatements = [
+      `ALTER TABLE comics ADD COLUMN doujinshi TEXT DEFAULT ''`,
+      `ALTER TABLE comics ADD COLUMN characters TEXT DEFAULT ''`,
+      `ALTER TABLE comics ADD COLUMN translator_id INTEGER DEFAULT NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_comics_translator ON comics(translator_id)`,
+    ];
+    for (const stmt of alterStatements) {
+      try {
+        await db.execute(stmt);
+      } catch {
+        // Column may already exist or comics table not yet initialized
+      }
+    }
     migrated = true;
   } catch (err) {
     console.error('Migration warning:', err);

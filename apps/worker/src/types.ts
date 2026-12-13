@@ -1,8 +1,9 @@
 export interface Env {
+  DB: D1Database;
   ENVIRONMENT: string;
   IMAGE_TOKEN_TTL_SECONDS: string;
-  TURSO_DATABASE_URL: string;
-  TURSO_AUTH_TOKEN: string;
+  TURSO_DATABASE_URL?: string;
+  TURSO_AUTH_TOKEN?: string;
   HMAC_SECRET_KEY: string;
   TG_BOT_TOKEN: string;
   TG_CHANNEL_ID?: string;

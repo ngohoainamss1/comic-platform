@@ -36,17 +36,19 @@ for page in range(1, 10): # Quét 9 trang danh sách
 
 print(f"\nTổng cộng thu thập được {len(comic_urls)} bộ truyện độc nhất từ https://vinahentai.love/")
 
-# Thêm sync source cho vinahentai.love
+# Thêm sync source cho vinahentai.love sử dụng SQLite cục bộ
 import os
-import libsql_client
-from dotenv import load_dotenv
-load_dotenv(r"C:\Users\Loki\Desktop\sub-agent\project\comic-platform\.env")
-db = libsql_client.create_client_sync(url=os.getenv("TURSO_DATABASE_URL", "").replace("libsql://", "https://"), auth_token=os.getenv("TURSO_AUTH_TOKEN", ""))
-db.execute("""
+import sqlite3
+
+db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "comic.db"))
+conn = sqlite3.connect(db_path)
+cursor = conn.cursor()
+cursor.execute("""
     INSERT OR IGNORE INTO sync_sources (name, base_url, feed_url, adapter_type, is_active)
     VALUES (?, ?, ?, 'standard', 1)
 """, ["VinaHentai Love", "https://vinahentai.love", "https://vinahentai.love/danh-sach"])
-db.close()
+conn.commit()
+conn.close()
 
 # Cào từng truyện
 for i, comic_url in enumerate(sorted(comic_urls)):

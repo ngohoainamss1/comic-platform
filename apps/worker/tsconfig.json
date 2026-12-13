@@ -12,5 +12,6 @@
     "isolatedModules": true,
     "esModuleInterop": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "exclude": ["src/db/seed_genres.ts"]
 }

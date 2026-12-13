@@ -1,13 +1,15 @@
 import os
-import libsql_client
-from dotenv import load_dotenv
+import sys
+import sqlite3
 
-load_dotenv(r"C:\Users\Loki\Desktop\sub-agent\project\comic-platform\.env")
+if "--confirm" not in sys.argv:
+    print("Cảnh báo: Script này sẽ xóa toàn bộ dữ liệu truyện trong comic.db cục bộ.")
+    print("Chạy với cờ --confirm để xác nhận thực thi.")
+    sys.exit(0)
 
-TURSO_URL = os.getenv("TURSO_DATABASE_URL", "").replace("libsql://", "https://")
-TURSO_TOKEN = os.getenv("TURSO_AUTH_TOKEN", "")
-
-db = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
+db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "comic.db"))
+conn = sqlite3.connect(db_path)
+cur = conn.cursor()
 
 print("Đang xóa toàn bộ dữ liệu truyện, chương, trang, bình luận và bookmark...")
 
@@ -27,10 +29,11 @@ statements = [
 
 for stmt in statements:
     try:
-        db.execute(stmt)
+        cur.execute(stmt)
         print(f"  [OK] Thực thi: {stmt}")
     except Exception as e:
         print(f"  [Lỗi] {stmt}: {e}")
 
+conn.commit()
 print("Đã xóa sạch toàn bộ truyện và dữ liệu liên quan thành công!")
-db.close()
+conn.close()

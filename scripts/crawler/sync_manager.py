@@ -1,7 +1,12 @@
 # scripts/crawler/sync_manager.py
 import os
+import sys
 import io
 import re
+
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
 import time
 import shutil
 import tempfile
@@ -161,10 +166,57 @@ _IMG_HTTPX = httpx.Client(
 )
 
 
+import sqlite3
+
+
+class _LocalResult:
+    def __init__(self, rows, last_insert_rowid=None, rows_affected=0):
+        self.rows = rows
+        self.last_insert_rowid = last_insert_rowid
+        self.rows_affected = rows_affected
+
+
+class LocalSqliteClient:
+    def __init__(self, db_path: str):
+        self.conn = sqlite3.connect(db_path, check_same_thread=False, timeout=30.0)
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+
+    def execute(self, sql: str, params=None):
+        cur = self.conn.cursor()
+        cur.execute(sql, params or [])
+        if cur.description:
+            rows = cur.fetchall()
+        else:
+            rows = []
+            self.conn.commit()
+        return _LocalResult(rows, cur.lastrowid, cur.rowcount)
+
+    def batch(self, stmts):
+        results = []
+        cur = self.conn.cursor()
+        for item in stmts:
+            if isinstance(item, tuple):
+                sql, params = item[0], item[1] if len(item) > 1 else []
+            else:
+                sql, params = item, []
+            cur.execute(sql, params or [])
+            rows = cur.fetchall() if cur.description else []
+            results.append(_LocalResult(rows, cur.lastrowid, cur.rowcount))
+        self.conn.commit()
+        return results
+
+    def close(self):
+        self.conn.close()
+
+
 def get_db():
     u = TURSO_URL if TURSO_URL else "file:comic.db"
     if u.startswith("file:") or u.startswith("sqlite:"):
-        return libsql_client.create_client_sync(url=u)
+        db_path = u.replace("file://", "").replace("file:", "").replace("sqlite://", "").replace("sqlite:", "") or "comic.db"
+        if not os.path.isabs(db_path):
+            db_path = os.path.join(_PROJECT_ROOT, db_path)
+        return LocalSqliteClient(db_path)
     return libsql_client.create_client_sync(url=u, auth_token=TURSO_TOKEN or None)
 
 
@@ -176,6 +228,8 @@ def db_exec(db_state: dict, sql: str, args: list | None = None):
             try:
                 return db_state["client"].execute(sql, params)
             except Exception as err:
+                if "duplicate column name" in str(err).lower() or "already exists" in str(err).lower():
+                    raise
                 last_err = err
                 try:
                     db_state["client"].close()
@@ -183,7 +237,7 @@ def db_exec(db_state: dict, sql: str, args: list | None = None):
                     pass
                 time.sleep(0.3 * attempt)
                 db_state["client"] = get_db()
-        raise RuntimeError(f"Turso SQL lỗi sau 3 lần thử: {last_err}")
+        raise RuntimeError(f"SQL lỗi sau 3 lần thử: {last_err}")
 
 
 def db_batch(db_state: dict, stmts: list[tuple[str, list]]):

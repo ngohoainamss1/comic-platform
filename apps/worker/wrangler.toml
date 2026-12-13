@@ -6,7 +6,7 @@ account_id = "3f15c74299bb093bf4873dedc589e9b1"
 [[d1_databases]]
 binding = "DB"
 database_name = "comic-db"
-database_id = "comic-db-id"
+database_id = "8edbc99d-8149-40a4-bf8b-b9ef0e630a6f"
 
 [vars]
 

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { InValue } from '@libsql/client/web';
+type InValue = string | number | boolean | null | Uint8Array;
 import type { Env } from '../types';
 import { getDb } from '../db/client';
 import { ensureSchemaMigrated } from '../db/migrate';
