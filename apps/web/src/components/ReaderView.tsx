@@ -494,7 +494,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       {/* Vùng hiển thị ảnh chính */}
       <main
         onClick={handleStageClick}
-        className="flex-1 w-full flex flex-col items-center pt-16 pb-32"
+        className="flex-1 w-full flex flex-col items-center pt-2 pb-16"
       >
         {totalPages === 0 ? (
           <div className="py-24 text-center text-zinc-400">Chương này chưa có trang ảnh nào.</div>
