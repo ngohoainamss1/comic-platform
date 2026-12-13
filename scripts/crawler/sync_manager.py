@@ -1416,7 +1416,11 @@ def run_sync(
                         cursor_key = f"crawler_oldest_page_source_{src_id}"
                         cursor_row = db_exec(db_state, "SELECT value FROM site_settings WHERE key = ? LIMIT 1", [cursor_key]).rows
                         start_page = max(1, int(cursor_row[0][0] or 1)) if cursor_row else 1
-                        scan_pages = 1 if oldest_first else pages_to_scan
+                        
+                        # Mỗi trang nguồn có ~40 truyện. Để lấy đủ max_comics, tính số trang cần quét:
+                        pages_needed = max(1, (max_comics + 39) // 40) if oldest_first else 1
+                        scan_pages = pages_needed if oldest_first else pages_to_scan
+
                         targets = [
                             i.url for i in adapter.fetch_catalog_pages(
                                 max_pages=scan_pages,
@@ -1428,7 +1432,7 @@ def run_sync(
                             targets = targets[:max_comics]
                         breaker.record_success(base_url)
                         direction = "cũ → mới" if oldest_first else "mới → cũ"
-                        page_note = f"trang nguồn {start_page}" if oldest_first else f"{pages_to_scan} trang"
+                        page_note = f"từ trang {start_page} (quét {scan_pages} trang)" if oldest_first else f"{pages_to_scan} trang"
                         print(f"[Catalog Discovery | {direction}] Nguồn {feed_url}: thu được {len(targets)} truyện từ {page_note}.")
                     except SourceBlockedError as b_err:
                         breaker.record_block(base_url, str(b_err))
@@ -1460,12 +1464,13 @@ def run_sync(
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
                     if oldest_first:
                         if targets:
+                            pages_advanced = max(1, len(targets) // 40)
                             db_exec(
                                 db_state,
                                 "INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-                                [cursor_key, str(start_page + 1)],
+                                [cursor_key, str(start_page + scan_pages)],
                             )
-                            print(f"[Oldest Cursor] Đã lưu trang tiếp theo: {start_page + 1}.")
+                            print(f"[Oldest Cursor] Đã lưu trang tiếp theo: {start_page + scan_pages}.")
                         else:
                             db_exec(
                                 db_state,
