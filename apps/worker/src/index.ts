@@ -91,6 +91,34 @@ app.get('/sitemap.xml', async (c) => {
 });
 
 app.use('/api/*', rateLimitMiddleware);
+
+// Cloudflare Edge Cache for public GET endpoints -> eliminates ~95%+ D1 reads
+app.use('/api/*', async (c, next) => {
+  if (c.req.method !== 'GET') return next();
+  const path = c.req.path;
+  if (
+    path.startsWith('/api/admin') ||
+    path.startsWith('/api/auth') ||
+    c.req.header('Authorization')
+  ) {
+    return next();
+  }
+  const cache = (caches as unknown as { default?: Cache }).default;
+  if (!cache) return next();
+  const cacheKey = new Request(c.req.url, { method: 'GET' });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  await next();
+  if (c.res && c.res.status === 200) {
+    const cc = c.res.headers.get('Cache-Control') || '';
+    if (cc.includes('public')) {
+      c.executionCtx.waitUntil(cache.put(cacheKey, c.res.clone()));
+    }
+  }
+});
+
 app.route('/api/admin', adminRoutes);
 app.route('/api/auth', authRoutes);
 app.route('/api/comments', commentsRoutes);

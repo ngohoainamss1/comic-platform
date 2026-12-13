@@ -10,6 +10,16 @@ async function resolveCoverUrl(db: any, env: Env, comicId: number, cf: string, c
     return await signImageUrl(cf, env.HMAC_SECRET_KEY, ttl, cg);
   }
   try {
+    const chRes = await db.execute({
+      sql: `SELECT pages_json FROM chapters WHERE comic_id = ? AND COALESCE(pages_json, '[]') != '[]' ORDER BY chapter_number ASC LIMIT 1`,
+      args: [comicId],
+    });
+    if (chRes.rows.length > 0 && chRes.rows[0].pages_json) {
+      const parsed = JSON.parse(String(chRes.rows[0].pages_json));
+      if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0]) && parsed[0][0]) {
+        return await signImageUrl(String(parsed[0][0]), env.HMAC_SECRET_KEY, ttl, String(parsed[0][1] || ''));
+      }
+    }
     const pageRes = await db.execute({
       sql: `SELECT p.tg_file_id, p.gh_fallback_path FROM chapter_pages p 
             JOIN chapters ch ON p.chapter_id = ch.id 

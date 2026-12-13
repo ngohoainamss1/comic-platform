@@ -38,6 +38,9 @@ jobs:
 
       - name: Chạy Crawler tự động cào, nén AVIF & xuất bản liên tục
         env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
           TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}

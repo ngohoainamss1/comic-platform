@@ -14,6 +14,16 @@ async function resolveCoverUrl(db: any, env: Env, comicId: number, cf: string, c
     return await signImageUrl(cf, env.HMAC_SECRET_KEY, ttl, cg);
   }
   try {
+    const chRes = await db.execute({
+      sql: `SELECT pages_json FROM chapters WHERE comic_id = ? AND COALESCE(pages_json, '[]') != '[]' ORDER BY chapter_number ASC LIMIT 1`,
+      args: [comicId],
+    });
+    if (chRes.rows.length > 0 && chRes.rows[0].pages_json) {
+      const parsed = JSON.parse(String(chRes.rows[0].pages_json));
+      if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0]) && parsed[0][0]) {
+        return await signImageUrl(String(parsed[0][0]), env.HMAC_SECRET_KEY, ttl, String(parsed[0][1] || ''));
+      }
+    }
     const pageRes = await db.execute({
       sql: `SELECT p.tg_file_id, p.gh_fallback_path FROM chapter_pages p 
             JOIN chapters ch ON p.chapter_id = ch.id 
@@ -56,6 +66,7 @@ apiRoutes.get('/settings/public', async (c) => {
     for (const row of res.rows) {
       settings[String(row.key)] = String(row.value ?? '');
     }
+    c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     return c.json({ success: true, data: settings });
   } catch {
     return c.json({
@@ -419,7 +430,7 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
     }
     const db = getDb(c.env);
     const chapterRes = await db.execute({
-      sql: `SELECT ch.id, ch.comic_id, ch.chapter_number, ch.title, c.slug AS comic_slug, c.title AS comic_title
+      sql: `SELECT ch.id, ch.comic_id, ch.chapter_number, ch.title, ch.pages_json, c.slug AS comic_slug, c.title AS comic_title
             FROM chapters ch JOIN comics c ON ch.comic_id = c.id WHERE ch.id = ? AND COALESCE(c.is_hidden, 0) = 0 LIMIT 1`,
       args: [chapterId],
     });
@@ -428,31 +439,54 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
     }
 
     const comicId = Number(chapterRes.rows[0].comic_id);
+    const rawPagesJson = String(chapterRes.rows[0].pages_json || '');
+    let packedPages: Array<[string, string, number, number, string]> = [];
+    if (rawPagesJson && rawPagesJson !== '[]') {
+      try {
+        const parsed = JSON.parse(rawPagesJson);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          packedPages = parsed;
+        }
+      } catch {}
+    }
+
     const [pagesRes, navRes, comicRes] = await Promise.all([
-      db.execute({
-        sql: `SELECT id, page_index, tg_file_id, gh_fallback_path, width, height, format FROM chapter_pages WHERE chapter_id = ? ORDER BY page_index ASC`,
-        args: [chapterId],
-      }),
+      packedPages.length > 0
+        ? Promise.resolve({ rows: [] as Record<string, unknown>[] })
+        : db.execute({
+            sql: `SELECT id, page_index, tg_file_id, gh_fallback_path, width, height, format FROM chapter_pages WHERE chapter_id = ? ORDER BY page_index ASC`,
+            args: [chapterId],
+          }),
       db.execute({
         sql: `SELECT id, chapter_number, title FROM chapters WHERE comic_id = ? ORDER BY chapter_number ASC`,
         args: [comicId],
       }),
       db.execute({
-        sql: `SELECT id, slug, title, cover_file_id, cover_gh_path, status, views_total, rating_avg, updated_at FROM comics WHERE id != ? AND COALESCE(is_hidden, 0) = 0 ORDER BY RANDOM() LIMIT 6`,
+        sql: `SELECT id, slug, title, cover_file_id, cover_gh_path, status, views_total, rating_avg, updated_at FROM comics WHERE id != ? AND COALESCE(is_hidden, 0) = 0 ORDER BY views_week DESC, id DESC LIMIT 6`,
         args: [comicId],
       }),
     ]);
 
     const ttl = Number(c.env.IMAGE_TOKEN_TTL_SECONDS || 900);
-    const pages = await Promise.all(
-      pagesRes.rows.map(async (row) => ({
-        index: Number(row.page_index),
-        url: await signImageUrl(String(row.tg_file_id), c.env.HMAC_SECRET_KEY, ttl, String(row.gh_fallback_path || '')),
-        width: Number(row.width || 1080),
-        height: Number(row.height || 1400),
-        format: String(row.format || 'avif'),
-      }))
-    );
+    const pages = packedPages.length > 0
+      ? await Promise.all(
+          packedPages.map(async (item, idx) => ({
+            index: idx,
+            url: await signImageUrl(String(item[0] || ''), c.env.HMAC_SECRET_KEY, ttl, String(item[1] || '')),
+            width: Number(item[2] || 1080),
+            height: Number(item[3] || 1400),
+            format: String(item[4] || 'avif'),
+          }))
+        )
+      : await Promise.all(
+          pagesRes.rows.map(async (row) => ({
+            index: Number(row.page_index),
+            url: await signImageUrl(String(row.tg_file_id), c.env.HMAC_SECRET_KEY, ttl, String(row.gh_fallback_path || '')),
+            width: Number(row.width || 1080),
+            height: Number(row.height || 1400),
+            format: String(row.format || 'avif'),
+          }))
+        );
 
     const recommendedComics = await Promise.all(
       comicRes.rows.map(async (row) => {
@@ -476,11 +510,20 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
     const prevChapter = currentIdx > 0 ? allChapters[currentIdx - 1] : null;
     const nextChapter = currentIdx >= 0 && currentIdx < allChapters.length - 1 ? allChapters[currentIdx + 1] : null;
 
-    c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
+    const chapterMeta = {
+      id: Number(chapterRes.rows[0].id),
+      comic_id: comicId,
+      chapter_number: Number(chapterRes.rows[0].chapter_number),
+      title: String(chapterRes.rows[0].title || ''),
+      comic_slug: String(chapterRes.rows[0].comic_slug || ''),
+      comic_title: String(chapterRes.rows[0].comic_title || ''),
+    };
+
+    c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
     return c.json({
       success: true,
       data: {
-        chapter: chapterRes.rows[0],
+        chapter: chapterMeta,
         prev_chapter: prevChapter,
         next_chapter: nextChapter,
         pages,

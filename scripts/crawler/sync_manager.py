@@ -1505,6 +1505,20 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
         except Exception:
             pass
 
+        if (
+            os.getenv("DISABLE_AUTO_D1_SYNC", "0").strip() != "1"
+            and os.getenv("CF_ACCOUNT_ID", "").strip()
+            and os.getenv("CF_API_TOKEN", "").strip()
+        ):
+            try:
+                import subprocess
+                sync_script = os.path.join(_PROJECT_ROOT, "scripts", "sync_sqlite_to_d1.py")
+                if os.path.exists(sync_script):
+                    print("[D1 Delta-Sync] Đang đồng bộ thay đổi mới nhất lên Cloudflare D1...")
+                    subprocess.run([sys.executable, sync_script], cwd=_PROJECT_ROOT, check=False)
+            except Exception as sync_err:
+                print(f"[Cảnh báo D1 Delta-Sync] {sync_err}")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VinaReader Smart Watchlist & Auto-Sync Crawler v2")

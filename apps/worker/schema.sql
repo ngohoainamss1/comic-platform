@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS chapters (
   comic_id INTEGER NOT NULL,
   chapter_number REAL NOT NULL,
   title TEXT DEFAULT '',
+  pages_json TEXT DEFAULT '[]',
   views INTEGER DEFAULT 0,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(comic_id, chapter_number)
