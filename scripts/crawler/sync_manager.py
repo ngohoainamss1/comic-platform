@@ -1,5 +1,6 @@
 # scripts/crawler/sync_manager.py
 import os
+import io
 import re
 import time
 import shutil
@@ -536,6 +537,15 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
             res.raise_for_status()
             if len(res.content) < 512:
                 raise RuntimeError(f"Dữ liệu ảnh quá nhỏ ({len(res.content)} bytes)")
+            ctype = (res.headers.get("content-type") or "").lower()
+            if "text/html" in ctype or res.content.lstrip()[:15].lower().startswith((b"<!doctype", b"<html")):
+                raise RuntimeError(f"Server trả về HTML thay vì ảnh ({ctype})")
+            try:
+                from PIL import Image as _PILImage
+                with _PILImage.open(io.BytesIO(res.content)) as _im:
+                    _im.verify()
+            except Exception as img_err:
+                raise RuntimeError(f"Dữ liệu tải về không phải ảnh hợp lệ: {img_err}")
             with open(dest_path, "wb") as f:
                 f.write(res.content)
             return

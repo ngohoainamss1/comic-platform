@@ -14,7 +14,7 @@ from scripts.pipeline.compressor import save_vips_to_avif
 
 DEFAULT_TARGET_HEIGHT = int(os.getenv("SLICE_TARGET_HEIGHT", "3200"))
 DEFAULT_MAX_HEIGHT = int(os.getenv("SLICE_MAX_HEIGHT", "3800"))
-SLICE_OVERLAP_PX = int(os.getenv("SLICE_OVERLAP_PX", "96"))
+SLICE_OVERLAP_PX = int(os.getenv("SLICE_OVERLAP_PX", "0"))
 
 
 def find_safe_cut_row(
@@ -97,6 +97,8 @@ def _compute_slice_ranges(
 
 def _load_normalized_image(input_path: str, max_width: int = 1440) -> pyvips.Image:
     img = pyvips.Image.new_from_file(input_path, access="random")
+    if img.interpretation not in ("srgb", "b-w"):
+        img = img.colourspace("srgb")
     if img.hasalpha():
         img = img.flatten(background=[255, 255, 255])
     if img.bands == 1:
@@ -160,6 +162,11 @@ def pack_and_compress_chapter_images(
     results: list[dict] = []
     page_counter = 0
     for strip in packed_strips:
+        if strip.height <= max_height:
+            out_avif = os.path.join(output_dir, f"page_{page_counter:03d}.avif")
+            results.append(save_vips_to_avif(strip, out_avif, quality=quality, effort=effort))
+            page_counter += 1
+            continue
         ranges = _compute_slice_ranges(strip.height, target_chunk_height=target_height, max_single_height=max_height, image=strip)
         for y0, y1 in ranges:
             piece = strip if (y0 == 0 and y1 == strip.height) else strip.crop(0, y0, strip.width, y1 - y0)

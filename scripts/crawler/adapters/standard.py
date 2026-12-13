@@ -1,6 +1,7 @@
 # scripts/crawler/adapters/standard.py
 import os
 import re
+import json
 import time
 import random
 import threading
@@ -202,6 +203,41 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 seen_urls.add(href)
                 results.append(ComicSummary(title=title, url=href, cover_url=cover))
 
+        if results:
+            return results[:30]
+
+        # Fallback cho các trang Tailwind / React Router (vd: vinahentai.love)
+        for a_el in soup.select("a[href*='/truyen-hentai/'], a[href*='/truyen-tranh/'], a[href*='/manga/']"):
+            raw_href = (a_el.get("href") or "").strip()
+            if not raw_href or any(seg in raw_href.lower() for seg in ("/chap", "/chuong", "/chapter", "/oneshot")):
+                continue
+            href = self._normalize_url(raw_href, self.feed_url)
+            if href in seen_urls:
+                continue
+            img_el = a_el.select_one("img")
+            title_node = a_el.select_one("h2, h3, .title, [class*='line-clamp']")
+            title = (
+                (title_node.get_text(" ", strip=True) if title_node else "")
+                or (a_el.get("title") or "")
+                or (img_el.get("alt") if img_el else "")
+                or a_el.get_text(" ", strip=True)
+            ).strip()
+            if not title:
+                continue
+            cover = ""
+            if img_el:
+                raw_cov = (
+                    img_el.get("data-full-src")
+                    or img_el.get("data-original")
+                    or img_el.get("data-src")
+                    or img_el.get("src")
+                    or ""
+                )
+                if raw_cov and not raw_cov.startswith("data:"):
+                    cover = self._normalize_url(raw_cov, self.feed_url)
+            seen_urls.add(href)
+            results.append(ComicSummary(title=title, url=href, cover_url=cover))
+
         return results[:30]
 
     def _parse_chapter_entries(self, soup: BeautifulSoup, page_url: str) -> list[ChapterInfo]:
@@ -232,12 +268,13 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             low_href = href.lower()
 
             num = None
-            if "oneshot" in low_text or "oneshot" in low_href:
+            last_seg = urlparse(href).path.rstrip("/").split("/")[-1].lower()
+            if "oneshot" in low_text or "oneshot" in last_seg:
                 num = 1.0
             else:
                 match = re.search(r"(?:chap(?:ter)?|chương|c)\s*(\d+(?:\.\d+)?)", text, re.IGNORECASE)
                 if not match:
-                    match = re.search(r"(?:chuong|chapter|chap|c)[-_]?(\d+(?:\.\d+)?)", href, re.IGNORECASE)
+                    match = re.search(r"(?:chuong|chapter|chap|c)[-_]?(\d+(?:\.\d+)?)", last_seg, re.IGNORECASE)
                 if match:
                     num = float(match.group(1))
 
@@ -456,6 +493,108 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             likes_count=likes_count,
         )
 
+    def _extract_rr_stream_arrays(self, soup: BeautifulSoup) -> list[list]:
+        """Giải mã các chunk React Router Turbo Stream (window.__reactRouterContext.streamController.enqueue)."""
+        chunks: list[str] = []
+        prefix = 'window.__reactRouterContext.streamController.enqueue("'
+        for sc in soup.find_all("script"):
+            txt = sc.string or ""
+            if prefix in txt:
+                start = txt.find(prefix) + len(prefix)
+                end = txt.rfind('");')
+                if end > start:
+                    try:
+                        chunks.append(json.loads(f'"{txt[start:end]}"'))
+                    except Exception:
+                        pass
+        if not chunks:
+            return []
+        full_stream = "".join(chunks)
+        arrays: list[list] = []
+        for line in full_stream.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, list):
+                    arrays.append(obj)
+            except Exception:
+                continue
+        return arrays
+
+    def _extract_rr_chapter_images(self, soup: BeautifulSoup, chapter_url: str) -> list[str]:
+        """Lấy đúng mảng URL ảnh của chương hiện tại từ React Router Turbo Stream theo đúng thứ tự gốc."""
+        arrays = self._extract_rr_stream_arrays(soup)
+        if not arrays:
+            return []
+
+        url_parts = [p.lower() for p in urlparse(chapter_url).path.rstrip("/").split("/") if p]
+        chap_slug = url_parts[-1] if url_parts else ""
+        manga_slug = url_parts[-2] if len(url_parts) >= 2 else ""
+
+        best_match: list[str] = []
+        best_score = -1
+
+        for arr in arrays:
+            arr_len = len(arr)
+            for item in arr:
+                if not isinstance(item, dict):
+                    continue
+                resolved: dict = {}
+                for rk, rv in item.items():
+                    if isinstance(rk, str) and rk.startswith("_") and rk[1:].isdigit():
+                        kidx = int(rk[1:])
+                        kname = arr[kidx] if 0 <= kidx < arr_len else rk
+                    else:
+                        kname = rk
+                    resolved[kname] = rv
+
+                for key_cand in ("contentUrls", "chapterImages", "images", "pages"):
+                    if key_cand not in resolved:
+                        continue
+                    raw_val = resolved[key_cand]
+                    raw_list = None
+                    if isinstance(raw_val, int) and 0 <= raw_val < arr_len and isinstance(arr[raw_val], list):
+                        raw_list = arr[raw_val]
+                    elif isinstance(raw_val, list):
+                        raw_list = raw_val
+                    if not raw_list:
+                        continue
+
+                    urls: list[str] = []
+                    for elem in raw_list:
+                        u = arr[elem] if isinstance(elem, int) and 0 <= elem < arr_len else elem
+                        if isinstance(u, str) and (u.startswith("http") or u.startswith("/")):
+                            norm = self._normalize_url(u, chapter_url)
+                            if norm and norm not in urls:
+                                urls.append(norm)
+                    if not urls:
+                        continue
+
+                    # Chấm điểm khớp chapter hiện tại
+                    score = 1
+                    c_slug_val = resolved.get("slug")
+                    if isinstance(c_slug_val, int) and 0 <= c_slug_val < arr_len:
+                        c_slug_val = arr[c_slug_val]
+                    if isinstance(c_slug_val, str) and chap_slug and c_slug_val.lower() == chap_slug:
+                        score += 10
+
+                    m_slug_val = resolved.get("mangaSlug")
+                    if isinstance(m_slug_val, int) and 0 <= m_slug_val < arr_len:
+                        m_slug_val = arr[m_slug_val]
+                    if isinstance(m_slug_val, str) and manga_slug and m_slug_val.lower() == manga_slug:
+                        score += 10
+
+                    if key_cand == "contentUrls":
+                        score += 5
+
+                    if score > best_score or (score == best_score and len(urls) > len(best_match)):
+                        best_score = score
+                        best_match = urls
+
+        return best_match
+
     def fetch_chapter_images(self, chapter_url: str, referer_url: str = "") -> list[str]:
         ref = referer_url or self._origin_of(chapter_url)
         html = self._get(chapter_url, referer=ref)
@@ -484,34 +623,29 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 return False
             return True
 
-        def _natural_sort_key(url: str):
-            path_part = url.split("?")[0].lower()
-            nums = re.findall(r'(\d+)', path_part)
-            if nums:
-                return (int(nums[-1]), int(nums[-2]) if len(nums) > 1 else 0)
-            return (999999, 0)
+        def _dedupe_preserve_order(url_items: list[str]) -> list[str]:
+            seen_final = set()
+            clean_final = []
+            for item in url_items:
+                sub_urls = [u.strip() for u in item.split("|") if u.strip()]
+                valid_sub = []
+                for u in sub_urls:
+                    if not _is_valid(u):
+                        continue
+                    base_p = u.split("?")[0].lower()
+                    if base_p not in seen_final:
+                        seen_final.add(base_p)
+                        valid_sub.append(u)
+                if valid_sub:
+                    clean_final.append("|".join(valid_sub))
+            return clean_final
 
-        script_imgs: list[str] = []
-        for script in soup.find_all("script"):
-            script_text = str(script)
-            if script_text:
-                matches = re.findall(r'https?://[^\s\"<>]+?\.(?:jpg|jpeg|png|webp|avif)', script_text, re.IGNORECASE)
-                for raw_u in matches:
-                    if _is_valid(raw_u):
-                        normalized = self._normalize_url(raw_u, chapter_url)
-                        if normalized not in script_imgs and any(k in normalized.lower() for k in ("/manga-images/", "/story-images/", "/storage/", "/uploads/", "/images/", "/cdn/", "/data/")):
-                            script_imgs.append(normalized)
-
-        if script_imgs:
-            script_imgs.sort(key=_natural_sort_key)
-            seen_p = set()
-            clean_s_imgs = []
-            for u in script_imgs:
-                base_p = u.split("?")[0].lower()
-                if base_p not in seen_p:
-                    seen_p.add(base_p)
-                    clean_s_imgs.append(u)
-            return clean_s_imgs
+        # 1. Ưu tiên cao nhất: React Router Turbo Stream (giữ nguyên 100% thứ tự và đủ toàn bộ trang)
+        rr_imgs = self._extract_rr_chapter_images(soup, chapter_url)
+        if rr_imgs:
+            cleaned_rr = _dedupe_preserve_order(rr_imgs)
+            if cleaned_rr:
+                return cleaned_rr
 
         imgs: list[str] = []
         img_attrs = (
@@ -540,16 +674,6 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                         found.append(cand)
             return found
 
-        def _is_valid(url_str: str) -> bool:
-            low = url_str.lower()
-            if not low or low.startswith("data:") or low.startswith("blob:"):
-                return False
-            if any(k in low for k in skip_keywords):
-                return False
-            if low.endswith(".svg") or low.endswith(".gif"):
-                return False
-            return True
-
         reader_selectors = (
             ".reading-detail .page-chapter img, .reading-detail img, "
             ".reading-content img, .reading-box img, .read-content img, .reading img, "
@@ -560,15 +684,43 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             ".vung-doc img, .vung_doc img, #reader img, .viewer img, .comic-viewer img, "
             "article img, main img, .container img, .content img"
         )
-        for img in soup.select(reader_selectors):
+        matched_dom_tags = soup.select(reader_selectors)
+        lazy_placeholder_count = sum(
+            1
+            for im in matched_dom_tags
+            if (im.get("src") or "").strip().startswith("data:")
+            and not any((im.get(a) or "").strip() for a in img_attrs[:-1])
+        )
+        for img in matched_dom_tags:
             cands = [self._normalize_url(c, chapter_url) for c in _extract_candidates(img) if _is_valid(c)]
             if cands:
                 packed = "|".join(dict.fromkeys(cands))
                 if packed not in imgs:
                     imgs.append(packed)
 
+        # Chỉ dùng kết quả DOM nếu không bị lazy-load placeholder che mất trang sau
+        if imgs and lazy_placeholder_count == 0:
+            return _dedupe_preserve_order(imgs)
+
+        # 2. Fallback: tìm trong script (loại bỏ thumbnail -w200/-w360/-w575 trong story-images, giữ nguyên thứ tự)
+        script_imgs: list[str] = []
+        thumb_re = re.compile(r"/story-images/.*?-w(?:150|200|300|360|400|575)-", re.IGNORECASE)
+        for script in soup.find_all("script"):
+            script_text = str(script)
+            if script_text:
+                cleaned_script = script_text.replace("\\/", "/")
+                matches = re.findall(r'https?://[^\s\"<>\\]+?\.(?:jpg|jpeg|png|webp|avif)', cleaned_script, re.IGNORECASE)
+                for raw_u in matches:
+                    if _is_valid(raw_u) and not thumb_re.search(raw_u):
+                        normalized = self._normalize_url(raw_u, chapter_url)
+                        if normalized not in script_imgs and any(k in normalized.lower() for k in ("/manga-images/", "/storage/", "/uploads/", "/images/", "/cdn/", "/data/")):
+                            script_imgs.append(normalized)
+
+        if script_imgs:
+            return _dedupe_preserve_order(script_imgs)
+
         if imgs:
-            return imgs
+            return _dedupe_preserve_order(imgs)
 
         excluded_tags = {"header", "footer", "nav", "aside"}
         excluded_tokens = (
@@ -596,14 +748,14 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             ).lower()
             if any(
                 h in meta_hint
-                for h in ("trang", "page", "chap", "chuong", "comic", "manga", "truyen", "cdn", "storage", "/0", "/1", "/manga-images/", "/story-images/")
+                for h in ("trang", "page", "chap", "chuong", "comic", "manga", "truyen", "cdn", "storage", "/0", "/1", "/manga-images/")
             ):
                 packed = "|".join(dict.fromkeys(cands))
                 if packed not in imgs:
                     imgs.append(packed)
 
         if imgs:
-            return imgs
+            return _dedupe_preserve_order(imgs)
 
         url_pattern = re.compile(
             r"""["']((?:https?:)?//[^"'\s<>\\]+\.(?:jpg|jpeg|png|webp|avif)(?:\?[^"'\s<>\\]*)?)["']""",
@@ -615,7 +767,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 cleaned_script = script_text.replace("\\/", "/")
                 for match in url_pattern.finditer(cleaned_script):
                     raw_u = match.group(1)
-                    if _is_valid(raw_u):
+                    if _is_valid(raw_u) and not thumb_re.search(raw_u):
                         normalized = self._normalize_url(raw_u, chapter_url)
                         if normalized not in imgs:
                             imgs.append(normalized)
@@ -626,16 +778,4 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
                 f"Không tìm thấy ảnh nào trong chương (URL={chapter_url}, Title='{page_title}', TotalImgTags={total_imgs})."
             )
 
-        seen_final = set()
-        clean_final = []
-        for item in imgs:
-            sub_urls = [u.strip() for u in item.split("|") if u.strip()]
-            valid_sub = []
-            for u in sub_urls:
-                base_p = u.split("?")[0].lower()
-                if base_p not in seen_final:
-                    seen_final.add(base_p)
-                    valid_sub.append(u)
-            if valid_sub:
-                clean_final.append("|".join(valid_sub))
-        return clean_final
+        return _dedupe_preserve_order(imgs)
