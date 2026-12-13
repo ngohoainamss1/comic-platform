@@ -420,7 +420,7 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
     const db = getDb(c.env);
     const chapterRes = await db.execute({
       sql: `SELECT ch.id, ch.comic_id, ch.chapter_number, ch.title, c.slug AS comic_slug, c.title AS comic_title
-            FROM chapters ch JOIN comics c ON ch.comic_id = c.id WHERE ch.id = ? LIMIT 1`,
+            FROM chapters ch JOIN comics c ON ch.comic_id = c.id WHERE ch.id = ? AND COALESCE(c.is_hidden, 0) = 0 LIMIT 1`,
       args: [chapterId],
     });
     if (chapterRes.rows.length === 0) {
@@ -596,7 +596,7 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
             id: Number(row.id),
             slug: String(row.slug),
             title: String(row.title),
-            cover_url: cf ? await signImageUrl(cf, c.env.HMAC_SECRET_KEY, ttl, cg) : '',
+            cover_url: await resolveCoverUrl(db, c.env, Number(row.id), cf, cg, ttl),
             views: Number(row.views || 0),
             likes_count: Number(row.likes_count || 0),
             status: String(row.status),
@@ -645,7 +645,7 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
             views: Number(row.total_views || 0),
             likes_count: Number(row.total_likes || 0),
             comic_count: Number(row.comic_count || 0),
-            cover_url: cf ? await signImageUrl(cf, c.env.HMAC_SECRET_KEY, ttl, cg) : '',
+            cover_url: await resolveCoverUrl(db, c.env, Number(row.id), cf, cg, ttl),
           };
         })
       );
@@ -689,7 +689,7 @@ apiRoutes.get('/leaderboard/:category', async (c) => {
             views: Number(row.total_views || 0),
             likes_count: Number(row.total_likes || 0),
             comic_count: Number(row.comic_count || 0),
-            cover_url: cf ? await signImageUrl(cf, c.env.HMAC_SECRET_KEY, ttl, cg) : '',
+            cover_url: await resolveCoverUrl(db, c.env, Number(row.id), cf, cg, ttl),
           };
         })
       );

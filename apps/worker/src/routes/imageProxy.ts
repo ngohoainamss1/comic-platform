@@ -89,8 +89,9 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
   }
 
   const cache = caches.default;
+  const bypassCache = c.req.query('srv') === 'backup';
   const normalizedCacheKey = new Request(`https://cdn-edge.internal/v1/img/${encodeURIComponent(fileId)}.avif`);
-  const cachedResponse = await cache.match(normalizedCacheKey);
+  const cachedResponse = bypassCache ? undefined : await cache.match(normalizedCacheKey);
 
   if (cachedResponse) {
     const hitHeaders = new Headers(cachedResponse.headers);
@@ -128,8 +129,10 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
     return c.text('Không thể tải dữ liệu hình ảnh.', 502);
   }
 
+  const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+  const safeContentType = upstreamContentType.startsWith('image/') ? upstreamContentType : 'image/avif';
   const responseHeaders = new Headers();
-  responseHeaders.set('Content-Type', 'image/avif');
+  responseHeaders.set('Content-Type', safeContentType);
   responseHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
   responseHeaders.set('CDN-Cache-Control', 'max-age=31536000');
   responseHeaders.set('Access-Control-Allow-Origin', '*');

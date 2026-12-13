@@ -219,6 +219,19 @@ export function App() {
       pushRoute(newRoute);
     }
     setView(newRoute.view);
+    if (newRoute.view === 'home') {
+      setActiveQuery('');
+      setSearchInput('');
+      setAuthorFilter('');
+      setTranslatorFilter('');
+      setCharacterFilter('');
+      setDoujinshiFilter('');
+      setIncGenres([]);
+      setExcGenres([]);
+      setStatusFilter('all');
+      setSort('latest');
+      setPage(1);
+    }
     if (newRoute.libraryTab) setLibraryTab(newRoute.libraryTab);
     if (newRoute.q !== undefined) {
       setActiveQuery(newRoute.q);
@@ -242,42 +255,67 @@ export function App() {
     setPublicSettings(s);
   }, []);
 
-  // Dynamic SEO meta tags & JSON-LD structured data
+  // Dynamic SEO meta tags, canonical, OG & JSON-LD structured data
   useEffect(() => {
-    let title = `${settings.site_name || 'VinaHentai'} — Đọc truyện tranh 18+ tiếng Việt miễn phí`;
+    const siteName = settings.site_name || 'VinaHentai';
+    let title = `${siteName} — Đọc truyện tranh 18+ tiếng Việt miễn phí`;
     let desc = 'Đọc truyện tranh hentai 18+ tiếng Việt miễn phí tại VinaHentai. Cập nhật mỗi ngày truyện tranh sex, hentai vietsub Nhật Bản và nhiều thể loại hấp dẫn.';
+    let ogImage = '';
     let jsonLd: any = null;
 
     if (view === 'detail' && selectedComic) {
-      title = `${selectedComic.title} ${selectedComic.alt_titles ? `(${selectedComic.alt_titles})` : ''} | ${settings.site_name || 'VinaHentai'}`;
-      desc = selectedComic.description ? selectedComic.description.slice(0, 160) : title;
+      title = `${selectedComic.title}${selectedComic.alt_titles ? ` (${selectedComic.alt_titles})` : ''} | ${siteName}`;
+      desc = (selectedComic.description || `Đọc truyện ${selectedComic.title} tiếng Việt full chap mới nhất tại ${siteName}.`).slice(0, 160);
+      ogImage = selectedComic.cover_url ? resolveAssetUrl(selectedComic.cover_url) : '';
       jsonLd = {
         '@context': 'https://schema.org',
         '@type': 'Book',
         'name': selectedComic.title,
-        'author': selectedComic.author || 'Unknown',
+        'author': {
+          '@type': 'Person',
+          'name': selectedComic.author?.name || 'Đang cập nhật',
+        },
         'description': desc,
-        'image': selectedComic.cover_url,
-        'genre': selectedComic.genres,
-        'url': window.location.href
+        'image': ogImage || undefined,
+        'genre': selectedComic.genres?.map((g) => g.name) || [],
+        'url': window.location.href,
       };
     } else if (view === 'reader' && readerData) {
-      title = `${readerData.chapter.comic_title} — Chap ${readerData.chapter.chapter_number} | ${settings.site_name || 'VinaHentai'}`;
-      desc = `Đọc ${readerData.chapter.comic_title} Chương ${readerData.chapter.chapter_number} tiếng Việt siêu nét.`;
+      title = `${readerData.chapter.comic_title} — Chap ${readerData.chapter.chapter_number} | ${siteName}`;
+      desc = `Đọc ${readerData.chapter.comic_title} Chương ${readerData.chapter.chapter_number} tiếng Việt siêu nét tại ${siteName}.`;
     } else if (view === 'browse') {
-      title = `Danh sách truyện tranh | ${settings.site_name || 'VinaHentai'}`;
-    } else if (view === 'ranking') {
-      title = `Bảng xếp hạng truyện tranh | ${settings.site_name || 'VinaHentai'}`;
+      title = `Danh sách truyện tranh | ${siteName}`;
+    } else if (view === 'ranking' || view === 'leaderboard') {
+      title = `Bảng xếp hạng truyện tranh | ${siteName}`;
+    } else if (view === 'genres-directory') {
+      title = `Tất cả thể loại truyện tranh | ${siteName}`;
     }
 
     document.title = title;
-    let metaDesc = document.querySelector('meta[name="description"]');
-    if (!metaDesc) {
-      metaDesc = document.createElement('meta');
-      metaDesc.setAttribute('name', 'description');
-      document.head.appendChild(metaDesc);
+    const setMeta = (selector: string, attrName: string, attrVal: string, content: string) => {
+      let el = document.querySelector(selector);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, attrVal);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+    setMeta('meta[name="description"]', 'name', 'description', desc);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', desc);
+    setMeta('meta[property="og:url"]', 'property', 'og:url', window.location.href);
+    if (ogImage) {
+      setMeta('meta[property="og:image"]', 'property', 'og:image', ogImage);
     }
-    metaDesc.setAttribute('content', desc);
+
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', window.location.href.split('#')[0]);
 
     let scriptEl = document.getElementById('seo-json-ld');
     if (jsonLd) {
@@ -316,6 +354,14 @@ export function App() {
         .then((payload) => {
           setReaderData(payload);
           setView('reader');
+          if (payload.chapter?.comic_slug) {
+            replaceRoute({
+              view: 'reader',
+              chapterId: payload.chapter.id,
+              slug: payload.chapter.comic_slug,
+              chapterNumber: payload.chapter.chapter_number,
+            });
+          }
         })
         .catch((err) => {
           console.error(err);
@@ -352,6 +398,7 @@ export function App() {
       if (route.sort) setSort(route.sort);
       if (route.status) setStatusFilter(route.status);
       if (route.author !== undefined) setAuthorFilter(route.author);
+      if (route.translator !== undefined) setTranslatorFilter(route.translator);
       if (route.character !== undefined) setCharacterFilter(route.character);
       if (route.doujinshi !== undefined) setDoujinshiFilter(route.doujinshi);
       if (route.inc) setIncGenres(route.inc);
@@ -408,6 +455,7 @@ export function App() {
       sort: view === 'ranking' && !sort.startsWith('top-') ? 'top-day' : sort,
       status: statusFilter,
       author: authorFilter,
+      translator: translatorFilter,
       character: characterFilter,
       doujinshi: doujinshiFilter,
       inc: incGenres,
@@ -477,7 +525,15 @@ export function App() {
     try {
       const payload = await fetchChapterPages(chapterId);
       setReaderData(payload);
-      navigateTo({ view: 'reader', chapterId }, { replace: options?.replace });
+      navigateTo(
+        {
+          view: 'reader',
+          chapterId,
+          slug: payload.chapter.comic_slug,
+          chapterNumber: payload.chapter.chapter_number,
+        },
+        { replace: options?.replace }
+      );
       incrementComicView(payload.chapter.comic_id);
 
       let coverUrl =
@@ -627,6 +683,7 @@ export function App() {
           }
         }}
         onOpenChapter={(id) => openChapter(id, { replace: true })}
+        onOpenComic={(slug) => openComicDetail(slug)}
         onProgress={handleReaderProgress}
         currentUser={currentUser}
         onRequireAuth={() => setAuthModalOpen(true)}

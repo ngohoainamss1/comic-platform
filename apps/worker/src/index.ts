@@ -39,30 +39,51 @@ Sitemap: https://comic-platform-3k0.pages.dev/sitemap.xml
 app.get('/sitemap.xml', async (c) => {
   try {
     const db = getDb(c.env);
-    const comicsRes = await db.execute('SELECT slug, updated_at FROM comics ORDER BY updated_at DESC LIMIT 5000');
-    const genresRes = await db.execute('SELECT slug FROM genres');
+    const [comicsRes, genresRes, chaptersRes] = await Promise.all([
+      db.execute('SELECT slug, updated_at FROM comics WHERE COALESCE(is_hidden, 0) = 0 ORDER BY updated_at DESC LIMIT 5000'),
+      db.execute('SELECT slug FROM genres ORDER BY name ASC'),
+      db.execute(`
+        SELECT ch.id, ch.chapter_number, ch.created_at, c.slug AS comic_slug
+        FROM chapters ch
+        JOIN comics c ON ch.comic_id = c.id
+        WHERE COALESCE(c.is_hidden, 0) = 0
+        ORDER BY ch.id DESC
+        LIMIT 5000
+      `),
+    ]);
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
     
-    // Static pages
+    // Static pages (khớp 100% với router frontend)
     const baseUrl = 'https://comic-platform-3k0.pages.dev';
     xml += `  <url>\n    <loc>${baseUrl}/</loc>\n    <changefreq>hourly</changefreq>\n    <priority>1.0</priority>\n  </url>\n`;
-    xml += `  <url>\n    <loc>${baseUrl}/catalog</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+    xml += `  <url>\n    <loc>${baseUrl}/browse</loc>\n    <changefreq>hourly</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
     xml += `  <url>\n    <loc>${baseUrl}/genres</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+    xml += `  <url>\n    <loc>${baseUrl}/leaderboard/manga</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
 
     // Genre pages
     for (const row of genresRes.rows) {
-      xml += `  <url>\n    <loc>${baseUrl}/genre/${row.slug}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+      xml += `  <url>\n    <loc>${baseUrl}/browse?inc=${encodeURIComponent(String(row.slug))}</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
     }
 
     // Comic detail pages
     for (const row of comicsRes.rows) {
       const lastMod = String(row.updated_at || '').split(' ')[0] || new Date().toISOString().split('T')[0];
-      xml += `  <url>\n    <loc>${baseUrl}/manga/${row.slug}</loc>\n    <lastmod>${lastMod}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+      xml += `  <url>\n    <loc>${baseUrl}/comic/${encodeURIComponent(String(row.slug))}</loc>\n    <lastmod>${lastMod}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+    }
+
+    // Chapter reader SEO pages
+    for (const row of chaptersRes.rows) {
+      const lastMod = String(row.created_at || '').split(' ')[0] || new Date().toISOString().split('T')[0];
+      const cSlug = encodeURIComponent(String(row.comic_slug));
+      const cNum = Number(row.chapter_number);
+      const cId = Number(row.id);
+      xml += `  <url>\n    <loc>${baseUrl}/read/${cSlug}/chap-${cNum}-${cId}</loc>\n    <lastmod>${lastMod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
     }
 
     xml += `</urlset>`;
+    c.header('Cache-Control', 'public, max-age=1800, stale-while-revalidate=86400');
     return c.text(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
   } catch (err) {
     return c.text('<!-- Sitemap generation error -->', 500);

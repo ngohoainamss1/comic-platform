@@ -7,6 +7,7 @@ export interface RouteState {
   view: ViewMode;
   slug?: string;
   chapterId?: number;
+  chapterNumber?: number;
   libraryTab?: 'bookmarks' | 'history';
   q?: string;
   sort?: string;
@@ -82,9 +83,14 @@ export function parseRouteFromLocation(loc: Location = window.location): RouteSt
     };
   }
 
-  if (path.startsWith('/comic/')) {
-    const slug = decodeURIComponent(path.replace('/comic/', '').replace(/\/$/, ''));
+  if (path.startsWith('/comic/') || path.startsWith('/manga/')) {
+    const slug = decodeURIComponent(path.replace(/^\/(comic|manga)\//, '').replace(/\/$/, ''));
     return { view: 'detail', slug: slug || undefined };
+  }
+
+  if (path.startsWith('/genre/')) {
+    const genreSlug = decodeURIComponent(path.replace('/genre/', '').replace(/\/$/, ''));
+    return { view: 'browse', inc: genreSlug ? [genreSlug] : undefined };
   }
 
   if (path.startsWith('/doujinshi/')) {
@@ -99,16 +105,28 @@ export function parseRouteFromLocation(loc: Location = window.location): RouteSt
   }
 
   if (path.startsWith('/read/')) {
-    const chapterIdStr = path.replace('/read/', '').replace(/\/$/, '');
-    const chapterId = Number(chapterIdStr);
-    return { view: 'reader', chapterId: Number.isFinite(chapterId) ? chapterId : undefined };
+    const rest = path.replace('/read/', '').replace(/\/$/, '');
+    const parts = rest.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      const slug = decodeURIComponent(parts[0]);
+      const lastPart = parts[parts.length - 1];
+      const idMatch = lastPart.match(/(\d+)$/);
+      const chapterId = idMatch ? Number(idMatch[1]) : NaN;
+      return {
+        view: 'reader',
+        slug,
+        chapterId: Number.isFinite(chapterId) && chapterId > 0 ? chapterId : undefined,
+      };
+    }
+    const chapterId = Number(rest);
+    return { view: 'reader', chapterId: Number.isFinite(chapterId) && chapterId > 0 ? chapterId : undefined };
   }
 
   if (path === '/search/advanced') {
     return { view: 'advanced-search' };
   }
 
-  if (path === '/browse' || path === '/search') {
+  if (path === '/browse' || path === '/search' || path === '/catalog') {
     const q = searchParams.get('q') || undefined;
     const sort = searchParams.get('sort') || undefined;
     const status = searchParams.get('status') || undefined;
@@ -169,7 +187,11 @@ export function buildUrlFromRoute(route: RouteState): string {
     case 'detail':
       return route.slug ? `/comic/${encodeURIComponent(route.slug)}` : '/';
     case 'reader':
-      return route.chapterId ? `/read/${route.chapterId}` : '/';
+      if (!route.chapterId) return '/';
+      if (route.slug && route.chapterNumber !== undefined) {
+        return `/read/${encodeURIComponent(route.slug)}/chap-${route.chapterNumber}-${route.chapterId}`;
+      }
+      return `/read/${route.chapterId}`;
     case 'browse': {
       if (route.character) return `/characters/${encodeURIComponent(route.character)}`;
       if (route.doujinshi) return `/doujinshi/${encodeURIComponent(route.doujinshi)}`;

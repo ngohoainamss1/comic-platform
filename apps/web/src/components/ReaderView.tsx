@@ -31,12 +31,71 @@ interface ReaderViewProps {
   data: ChapterPagesPayload;
   onBack: () => void;
   onOpenChapter: (chapterId: number) => void;
+  onOpenComic?: (slug: string) => void;
   onProgress?: (pageIndex: number, totalPages: number) => void;
   currentUser: UserProfile | null;
   onRequireAuth: () => void;
   spotlights?: SpotlightCampaign[];
   onTriggerAffiliate?: () => void;
 }
+
+const ReaderImage: React.FC<{
+  src: string;
+  alt: string;
+  loading?: 'eager' | 'lazy';
+  className?: string;
+  dataPageIdx?: number;
+}> = ({ src, alt, loading = 'lazy', className = '', dataPageIdx }) => {
+  const [retryCount, setRetryCount] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setRetryCount(0);
+    setFailed(false);
+  }, [src]);
+
+  const effectiveSrc = retryCount > 0 ? `${src}${src.includes('?') ? '&' : '?'}r=${retryCount}` : src;
+
+  if (failed) {
+    return (
+      <div
+        data-page-idx={dataPageIdx}
+        className="w-full min-h-[260px] bg-zinc-900/80 border border-white/10 rounded-lg flex flex-col items-center justify-center gap-3 p-6 text-center my-1"
+      >
+        <p className="text-xs text-zinc-400">Không tải được {alt}. Có thể do mạng chậm.</p>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setFailed(false);
+            setRetryCount((c) => c + 1);
+          }}
+          className="px-4 py-2 rounded-xl bg-lav-500 hover:bg-lav-400 text-white text-xs font-bold transition cursor-pointer"
+        >
+          Tải lại ảnh
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      data-page-idx={dataPageIdx}
+      src={effectiveSrc}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      onError={() => {
+        if (retryCount < 1) {
+          setRetryCount((c) => c + 1);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className={className}
+    />
+  );
+};
 
 type ReadTheme = 'oled' | 'dim' | 'warm';
 
@@ -50,6 +109,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   data,
   onBack,
   onOpenChapter,
+  onOpenComic,
   onProgress,
   currentUser,
   onRequireAuth,
@@ -84,6 +144,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return saved && ['oled', 'dim', 'warm'].includes(saved) ? saved : 'oled';
   });
   const [gapMode, setGapMode] = useState<boolean>(() => localStorage.getItem('vr_reader_gap') === '1');
+  const [readDir, setReadDir] = useState<'ltr' | 'rtl'>(() =>
+    localStorage.getItem('vr_reader_dir') === 'rtl' ? 'rtl' : 'ltr'
+  );
+  const [imgServer, setImgServer] = useState<'auto' | 'backup'>(() =>
+    localStorage.getItem('vr_reader_srv') === 'backup' ? 'backup' : 'auto'
+  );
 
   // Auto-scroll state & refs
   const [autoScrollPps, setAutoScrollPps] = useState<number>(0);
@@ -160,7 +226,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     localStorage.setItem('vr_reader_width', String(maxWidthPct));
     localStorage.setItem('vr_reader_theme', theme);
     localStorage.setItem('vr_reader_gap', gapMode ? '1' : '0');
-  }, [maxWidthPct, theme, gapMode]);
+    localStorage.setItem('vr_reader_dir', readDir);
+    localStorage.setItem('vr_reader_srv', imgServer);
+  }, [maxWidthPct, theme, gapMode, readDir, imgServer]);
 
   useEffect(() => {
     if (readMode !== 'vertical' || !verticalContainerRef.current) return;
@@ -292,16 +360,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     const w = window.innerWidth;
     const x = e.clientX;
     if (readMode === 'horizontal') {
-      if (x < w * 0.28) {
-        if (currentPageIdx > 0) setCurrentPageIdx((p) => p - 1);
-        else if (data.prev_chapter) onOpenChapter(data.prev_chapter.id);
-        return;
-      }
-      if (x > w * 0.72) {
-        if (currentPageIdx < totalPages - 1) setCurrentPageIdx((p) => p + 1);
-        else if (data.next_chapter) {
-          onTriggerAffiliate?.();
-          onOpenChapter(data.next_chapter!.id);
+      const goLeft = readDir === 'rtl';
+      const clickLeft = x < w * 0.28;
+      const clickRight = x > w * 0.72;
+      if (clickLeft || clickRight) {
+        const goNext = goLeft ? clickLeft : clickRight;
+        if (goNext) {
+          if (currentPageIdx < totalPages - 1) setCurrentPageIdx((p) => p + 1);
+          else if (data.next_chapter) {
+            onTriggerAffiliate?.();
+            onOpenChapter(data.next_chapter!.id);
+          }
+        } else {
+          if (currentPageIdx > 0) setCurrentPageIdx((p) => p - 1);
+          else if (data.prev_chapter) onOpenChapter(data.prev_chapter.id);
         }
         return;
       }
@@ -363,8 +435,19 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
+  const progressPct = totalPages > 0 ? Math.round(((currentPageIdx + 1) / totalPages) * 100) : 0;
+
   return (
     <div className={`min-h-dvh flex flex-col select-none transition-colors duration-300 ${THEME_BG[theme]}`}>
+      {/* Thanh tiến độ đọc siêu mỏng */}
+      {totalPages > 0 && (
+        <div className="fixed top-0 inset-x-0 z-[60] h-[2.5px] bg-white/5 pointer-events-none">
+          <div
+            className="h-full bg-gradient-to-r from-lav-500 to-mag-500 transition-all duration-200"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
       {/* Thanh điều hướng trên cùng */}
       {hudVisible && (
         <header className="fixed top-0 inset-x-0 z-50 bg-[#09090d]/90 backdrop-blur-2xl border-b border-white/10 pt-[calc(0.625rem+var(--sat))] px-safe pb-2.5 shadow-lg transition-transform duration-300">
@@ -418,17 +501,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             style={{ width: `${maxWidthPct}%` }}
             className={`max-w-4xl mx-auto flex flex-col items-center ${gapMode ? 'gap-3 px-2' : 'gap-0'}`}
           >
-            {data.pages.map((p, idx) => (
-              <img
-                key={`${data.chapter.id}-${p.index}-${idx}`}
-                data-page-idx={idx}
-                src={resolveAssetUrl(p.url)}
-                alt={`Trang ${idx + 1}`}
-                loading={idx < 3 ? 'eager' : 'lazy'}
-                decoding="async"
-                className="w-full h-auto block select-none bg-zinc-900/40"
-              />
-            ))}
+            {data.pages.map((p, idx) => {
+              const baseUrl = resolveAssetUrl(p.url);
+              const finalUrl = imgServer === 'backup' ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}srv=backup` : baseUrl;
+              return (
+                <ReaderImage
+                  key={`${data.chapter.id}-${p.index}-${idx}`}
+                  dataPageIdx={idx}
+                  src={finalUrl}
+                  alt={`Trang ${idx + 1}`}
+                  loading={idx < 3 ? 'eager' : 'lazy'}
+                  className="w-full h-auto block select-none bg-zinc-900/40"
+                />
+              );
+            })}
 
             {/* Khối chuyển chương cuối trang */}
             <div className="w-full max-w-2xl px-4 py-8 space-y-4">
@@ -505,7 +591,11 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                     <div
                       key={rc.id}
                       onClick={() => {
-                        window.location.href = `/comic/${encodeURIComponent(rc.slug)}`;
+                        if (onOpenComic) {
+                          onOpenComic(rc.slug);
+                        } else {
+                          window.location.href = `/comic/${encodeURIComponent(rc.slug)}`;
+                        }
                       }}
                       className="cursor-pointer group space-y-1.5 bg-bgc-layer1 p-2 rounded-lg border border-bd-default hover:border-lav-500 transition"
                     >
@@ -559,9 +649,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               className="w-full h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain rounded-xl bg-black/40 border border-white/5 flex flex-col items-center justify-center"
             >
               {currentPage && (
-                <img
-                  src={resolveAssetUrl(currentPage.url)}
+                <ReaderImage
+                  src={
+                    imgServer === 'backup'
+                      ? `${resolveAssetUrl(currentPage.url)}${resolveAssetUrl(currentPage.url).includes('?') ? '&' : '?'}srv=backup`
+                      : resolveAssetUrl(currentPage.url)
+                  }
                   alt={`Trang ${currentPageIdx + 1}`}
+                  loading="eager"
                   className={
                     currentIsTall
                       ? 'w-full h-auto block'
@@ -745,10 +840,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <div className="space-y-2">
               <span className="text-xs font-semibold text-zinc-400">Máy chủ ảnh</span>
               <div className="relative">
-                <select className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none">
-                  <option>Tự động</option>
-                  <option>Dự phòng (CDN 2)</option>
-                  <option>Telegram Storage</option>
+                <select
+                  value={imgServer}
+                  onChange={(e) => setImgServer(e.target.value === 'backup' ? 'backup' : 'auto')}
+                  className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none"
+                >
+                  <option value="auto">Tự động (Telegram + CDN)</option>
+                  <option value="backup">Dự phòng (Force refresh)</option>
                 </select>
                 <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
               </div>
@@ -759,9 +857,13 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-zinc-400">Hướng đọc</span>
                 <div className="relative">
-                  <select className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none">
-                    <option>Trái → phải</option>
-                    <option>Phải → trái</option>
+                  <select
+                    value={readDir}
+                    onChange={(e) => setReadDir(e.target.value === 'rtl' ? 'rtl' : 'ltr')}
+                    className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm text-white outline-none focus:border-lav-500 appearance-none"
+                  >
+                    <option value="ltr">Trái → phải (Webtoon / Manhwa)</option>
+                    <option value="rtl">Phải → trái (Manga Nhật)</option>
                   </select>
                   <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
                 </div>
