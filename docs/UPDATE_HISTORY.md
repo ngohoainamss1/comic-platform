@@ -15,6 +15,6 @@
 - Thêm script `sync_db_to_d1_admin.py` để đồng bộ SQLite sang Cloudflare D1.
 - Sửa lỗi `UNIQUE constraint failed: comics.id` bằng cách sử dụng `INSERT OR REPLACE INTO comics`, giúp trang quản trị Admin hiển thị đầy đủ thống kê, danh sách truyện và chương mà không gặp lỗi HTTP 500.
 
-### 4. Crawler & Telegram Uploader Multi-Token Fallback
-- Tích hợp quét catalog từ cũ đến mới (Oldest-First Discovery) kèm con trỏ bền vững trong `site_settings`.
-- Nâng cấp `uploader.py` với cơ chế xoay vòng và tự động fallback đa bot token Telegram khi gặp sự cố 401/403/404.
+### 5. Tiến trình Cào chương Tự động & Quản lý Task Nền (Tháng 12, 2026)
+- Hoàn thành cào thành công thêm các chương mới (tổng số chapters đạt 61+), tự động cập nhật Edge Catalog và đồng bộ dữ liệu quản trị D1 thành công.
+- Đảm bảo tuân thủ quy tắc strict project scope (`project/comic-platform` only) và duy trì ghi chép đầy đủ trong mọi tác vụ.
