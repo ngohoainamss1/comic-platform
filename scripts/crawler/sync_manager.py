@@ -45,6 +45,11 @@ from scripts.pipeline.uploader import (
     upload_batch_to_github_backup,
 )
 from scripts.crawler.adapters.standard import StandardHtmlRssAdapter, SourceBlockedError
+from scripts.crawler.domain_resolver import (
+    get_cached_origin,
+    resolve_live_source_origin,
+    rewrite_url_host,
+)
 
 load_dotenv()
 
@@ -333,6 +338,56 @@ def ensure_watchlist_schema(db_state: dict):
         db_exec(db_state, "ALTER TABLE sync_jobs ADD COLUMN chapter_title TEXT DEFAULT ''")
     except Exception:
         pass
+    try:
+        db_exec(db_state, "ALTER TABLE chapters ADD COLUMN pages_json TEXT DEFAULT '[]'")
+    except Exception:
+        pass
+
+
+def refresh_source_domains(db_state: dict):
+    """Kiểm tra tên miền các nguồn đang bật; tự động failover sang TLD/mirror mới nếu web nguồn đổi đuôi (.com -> .love, v.v.)."""
+    sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
+    for row in sources:
+        src_id, src_name, base_url, feed_url = int(row[0]), str(row[1]), str(row[2]), str(row[3])
+        live_base, live_feed, changed = resolve_live_source_origin(base_url, feed_url)
+        if not changed:
+            continue
+        old_host = urlparse(base_url).netloc.lower()
+        new_host = urlparse(live_base).netloc.lower()
+        db_exec(
+            db_state,
+            "UPDATE sync_sources SET base_url = ?, feed_url = ? WHERE id = ?",
+            [live_base, live_feed or feed_url, src_id],
+        )
+        wl_rows = db_exec(
+            db_state,
+            "SELECT id, source_comic_url FROM comic_watchlists WHERE source_id = ?",
+            [src_id],
+        ).rows
+        for w_id, w_url in wl_rows:
+            if old_host and old_host in str(w_url).lower():
+                db_exec(
+                    db_state,
+                    "UPDATE comic_watchlists SET source_comic_url = ? WHERE id = ?",
+                    [rewrite_url_host(str(w_url), live_base), int(w_id)],
+                )
+        job_rows = db_exec(
+            db_state,
+            "SELECT id, source_chapter_url FROM sync_jobs WHERE source_id = ? AND status = 'pending'",
+            [src_id],
+        ).rows
+        if job_rows:
+            stmts = [
+                (
+                    "UPDATE sync_jobs SET source_chapter_url = ? WHERE id = ?",
+                    [rewrite_url_host(str(j_url), live_base), int(j_id)],
+                )
+                for j_id, j_url in job_rows
+                if old_host and old_host in str(j_url).lower()
+            ]
+            if stmts:
+                db_batch(db_state, stmts)
+        print(f"[Domain Failover DB] Đã cập nhật nguồn '{src_name}' ({old_host} -> {new_host}) trong sync_sources, watchlists và sync_jobs.")
 
 
 def compute_adaptive_schedule(
@@ -563,8 +618,10 @@ def _split_image_candidates(packed_url: str) -> tuple[list[str], list[str]]:
 def _download_single_url(url: str, dest_path: str, referer: str = ""):
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     p = urlparse(referer) if referer else None
-    root_ref = f"{p.scheme}://{p.netloc}/" if (p and p.scheme and p.netloc) else "https://vinahentai.love/"
-    refs = list(dict.fromkeys([referer, root_ref, "https://vinahentai.love/", ""])) if referer else ["https://vinahentai.love/", ""]
+    p_url = urlparse(url)
+    fallback_ref = f"{p_url.scheme}://{p_url.netloc}/" if (p_url.scheme and p_url.netloc) else ""
+    root_ref = f"{p.scheme}://{p.netloc}/" if (p and p.scheme and p.netloc) else fallback_ref
+    refs = list(dict.fromkeys([r for r in (referer, root_ref, "") if r is not None])) if referer else [root_ref, ""]
     profiles = ["chrome", "edge", "safari"]
     last_err = None
     curl_sess = _get_curl_session()
@@ -782,7 +839,14 @@ def sync_comic_genres(db_state: dict, comic_id: int, raw_genres: list[str]):
 
 
 def ensure_comic_exists(db_state: dict, detail, page_url: str) -> tuple[int, str, bool]:
-    slug = normalize_vn_slug(detail.title)
+    clean_title = re.sub(r"\s+", " ", (detail.title or "")).strip()
+    low_title = clean_title.lower()
+    if not clean_title or low_title in {"just a moment...", "404 not found", "page not found", "access denied", "error"}:
+        raise RuntimeError(f"Tiêu đề truyện không hợp lệ tại {page_url}: '{clean_title}'")
+    detail.title = clean_title
+    slug = normalize_vn_slug(clean_title)
+    if not slug:
+        raise RuntimeError(f"Không tạo được slug hợp lệ cho truyện '{clean_title}'")
     author_id = sync_author(db_state, getattr(detail, "author", ""))
     translator = getattr(detail, "translator", "")
     translator_id = sync_translator(db_state, translator)
@@ -890,9 +954,9 @@ def _process_job(
         return
 
     t0 = time.time()
-    job_id, comic_slug, chap_num, chap_url = int(job[0]), str(job[2]), float(job[3]), str(job[4])
+    job_id, comic_slug, chap_num, chap_url = int(job[0]), str(job[2]), float(job[3]), get_cached_origin(str(job[4]))
     p = urlparse(chap_url)
-    chap_origin = f"{p.scheme}://{p.netloc}" if (p.scheme and p.netloc) else str(job[5])
+    chap_origin = f"{p.scheme}://{p.netloc}" if (p.scheme and p.netloc) else get_cached_origin(str(job[5]))
 
     if breaker.is_open(chap_origin):
         print(f"  [Bỏ qua - Circuit Open] {comic_slug} Ch.{chap_num:g} ({chap_origin})")
@@ -939,6 +1003,10 @@ def _process_job(
 
         if not valid_raw_items:
             raise RuntimeError(f"Toàn bộ {len(img_urls)} ảnh của chương đều trả về 404 Not Found.")
+        if len(img_urls) > 2 and skipped_404 > len(img_urls) * 0.4:
+            raise RuntimeError(
+                f"Quá nhiều ảnh lỗi 404 ({skipped_404}/{len(img_urls)} ảnh) - từ chối xuất bản chương lỗi."
+            )
 
         if CLEAN_INPAGE_WATERMARKS:
             valid_raw_items, inpage_wm_logs = clean_chapter_images(valid_raw_items, chapter_url=chap_url)
@@ -977,18 +1045,36 @@ def _process_job(
             if len(tg_items) > 10:
                 time.sleep(0.35)
 
+        if len(tg_file_ids) != len(prepared_pages) or any(not fid for fid in tg_file_ids):
+            raise RuntimeError(
+                f"Upload Telegram thiếu file_id ({len(tg_file_ids)}/{len(prepared_pages)})."
+            )
+
+        has_gh = bool(GH_BACKUP_REPO and GH_TOKEN)
+        pages_compact = [
+            [
+                tg_file_ids[idx],
+                f"chapters/{comic_slug}/ch-{chap_num:g}/{idx:03d}.avif" if has_gh else "",
+                int(page["width"]),
+                int(page["height"]),
+                "avif",
+            ]
+            for idx, page in enumerate(prepared_pages)
+        ]
+        import json as _json
+        pages_json_str = _json.dumps(pages_compact, separators=(",", ":"), ensure_ascii=False)
+
         job_row = db_exec(db_state, "SELECT chapter_title FROM sync_jobs WHERE id = ? LIMIT 1", [job_id]).rows
         chap_title = str(job_row[0][0] or "").strip() if job_row and job_row[0][0] else f"Chapter {chap_num:g}"
 
         upsert_res = db_exec(
             db_state,
-            "INSERT INTO chapters (comic_id, chapter_number, title) VALUES (?, ?, ?) "
-            "ON CONFLICT(comic_id, chapter_number) DO UPDATE SET title = excluded.title RETURNING id",
-            [comic_id, chap_num, chap_title],
+            "INSERT INTO chapters (comic_id, chapter_number, title, pages_json) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(comic_id, chapter_number) DO UPDATE SET title = excluded.title, pages_json = excluded.pages_json RETURNING id",
+            [comic_id, chap_num, chap_title, pages_json_str],
         )
         chapter_id = int(upsert_res.rows[0][0])
 
-        has_gh = bool(GH_BACKUP_REPO and GH_TOKEN)
         batch_stmts: list[tuple[str, list]] = [
             ("DELETE FROM chapter_pages WHERE chapter_id = ?", [chapter_id]),
         ]
@@ -1010,7 +1096,19 @@ def _process_job(
                     ],
                 )
             )
-        batch_stmts.append(("UPDATE comics SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [comic_id]))
+        if pages_compact:
+            first_tg, first_gh = pages_compact[0][0], pages_compact[0][1]
+            batch_stmts.append(
+                (
+                    "UPDATE comics SET updated_at = CURRENT_TIMESTAMP, "
+                    "cover_file_id = CASE WHEN COALESCE(cover_file_id, '') = '' THEN ? ELSE cover_file_id END, "
+                    "cover_gh_path = CASE WHEN COALESCE(cover_gh_path, '') = '' THEN ? ELSE cover_gh_path END "
+                    "WHERE id = ?",
+                    [first_tg, first_gh, comic_id],
+                )
+            )
+        else:
+            batch_stmts.append(("UPDATE comics SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", [comic_id]))
         batch_stmts.append(("UPDATE sync_jobs SET status = 'published' WHERE id = ?", [job_id]))
         db_batch(db_state, batch_stmts)
 
@@ -1172,10 +1270,11 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
 
     try:
         ensure_watchlist_schema(db_state)
+        refresh_source_domains(db_state)
         print(f"[VinaReader Sync v2] Mode={mode} | MaxChapters={max_chapters} | TimeBudget={MAX_RUNTIME_SECONDS}s")
 
         # 1. Tự cứu các job lỗi cũ
-        if mode in ("auto", "deep-sweep"):
+        if mode in ("auto", "deep-sweep", "check-updates"):
             healed_count = heal_stale_failed_jobs(db_state, force_all=(mode == "deep-sweep"))
             if healed_count > 0:
                 print(f"[Auto-Healing] Đã hồi sinh {healed_count} chương lỗi cũ để thử lại.")
@@ -1211,22 +1310,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             return
 
         if mode == "process-jobs":
-            print("[Process Jobs Mode] Lấy toàn bộ các job đang chờ xử lý từ sync_jobs...")
-            jobs_res = db_exec(
-                db_state,
-                """
-                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
-                FROM sync_jobs j
-                JOIN sync_sources s ON j.source_id = s.id
-                LEFT JOIN comics c ON c.slug = j.comic_slug
-                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
-                WHERE j.status = 'pending'
-                  AND j.retry_count < 3
-                ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
-                LIMIT ?
-                """,
-                [max_chapters],
-            )
+            print("[Process Jobs Mode] Sẵn sàng xử lý hàng đợi sync_jobs theo từng bộ truyện...")
         elif mode == "single-url":
             parsed = urlparse(single_comic_url)
             origin = f"{parsed.scheme}://{parsed.netloc}"
@@ -1250,7 +1334,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
             scan_comic_url(src_id, base_url, feed_url, single_comic_url)
         else:
             # 2A. Quét Smart Watchlist đến hạn (ưu tiên các bộ đã theo dõi, kể cả bộ từng cào lẻ!)
-            if mode == "deep-sweep":
+            if mode in ("deep-sweep", "check-updates"):
                 wl_rows = db_exec(
                     db_state,
                     """
@@ -1258,10 +1342,10 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                     FROM comic_watchlists w
                     JOIN sync_sources s ON w.source_id = s.id
                     WHERE w.status = 'active'
-                    ORDER BY w.priority DESC, w.next_check_at ASC
+                    ORDER BY w.priority DESC, COALESCE(w.last_checked_at, '') ASC, w.next_check_at ASC
                     LIMIT ?
                     """,
-                    [WATCHLIST_SCAN_LIMIT * 2],
+                    [WATCHLIST_SCAN_LIMIT * 3],
                 ).rows
             else:
                 wl_rows = db_exec(
@@ -1299,7 +1383,7 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                             print(f"[Lỗi luồng Watchlist] {err}")
 
             # 2B. Quét nguồn RSS / Trang chủ / Danh sách đa trang đang bật (nếu không phải watch-only)
-            if mode in ("auto", "deep-sweep"):
+            if mode in ("auto", "deep-sweep", "check-updates"):
                 pages_to_scan = max(DISCOVERY_PAGES, 10) if mode == "deep-sweep" else DISCOVERY_PAGES
                 sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
                 for src in sources:
@@ -1333,25 +1417,9 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
 
                     db_exec(db_state, "UPDATE sync_sources SET last_synced_at = CURRENT_TIMESTAMP WHERE id = ?", [src_id])
 
-        # 3. Vòng lặp xử lý liên tục toàn bộ hàng đợi sync_jobs đến khi hết hoặc chạm Time-Budget an toàn
+        # 3. Vòng lặp xử lý liên tục từng bộ truyện một (cào xong toàn bộ chap của 1 truyện mới chuyển sang truyện khác)
         def _fetch_next_jobs_batch():
-            if mode == "process-jobs":
-                return db_exec(
-                    db_state,
-                    """
-                    SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
-                    FROM sync_jobs j
-                    JOIN sync_sources s ON j.source_id = s.id
-                    LEFT JOIN comics c ON c.slug = j.comic_slug
-                    LEFT JOIN comic_watchlists w ON w.comic_id = c.id
-                    WHERE j.status = 'pending'
-                      AND j.retry_count < 3
-                    ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
-                    LIMIT ?
-                    """,
-                    [max_chapters],
-                )
-            elif mode == "single-url":
+            if mode == "single-url":
                 if not target_slugs:
                     return None
                 db_exec(db_state, "UPDATE sync_jobs SET retry_count = 0 WHERE status = 'pending' AND comic_slug = ?", [target_slugs[0]])
@@ -1363,23 +1431,43 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                     "ORDER BY j.chapter_number ASC, j.created_at ASC LIMIT ?",
                     [target_slugs[0], max_chapters],
                 )
-            else:
-                return db_exec(
-                    db_state,
-                    """
-                    SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
-                    FROM sync_jobs j
-                    JOIN sync_sources s ON j.source_id = s.id
-                    LEFT JOIN comics c ON c.slug = j.comic_slug
-                    LEFT JOIN comic_watchlists w ON w.comic_id = c.id
-                    WHERE j.status = 'pending'
-                      AND j.retry_count < 3
-                      AND (s.is_active = 1 OR w.status = 'active')
-                    ORDER BY COALESCE(w.priority, 5) DESC, j.chapter_number ASC, j.created_at ASC
-                    LIMIT ?
-                    """,
-                    [max_chapters],
-                )
+
+            filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
+            next_comic_res = db_exec(
+                db_state,
+                f"""
+                SELECT j.comic_slug
+                FROM sync_jobs j
+                JOIN sync_sources s ON j.source_id = s.id
+                LEFT JOIN comics c ON c.slug = j.comic_slug
+                LEFT JOIN comic_watchlists w ON w.comic_id = c.id
+                WHERE j.status = 'pending'
+                  AND j.retry_count < 3
+                  {filter_clause}
+                GROUP BY j.comic_slug
+                ORDER BY COALESCE(MAX(w.priority), 5) DESC, MIN(j.id) ASC
+                LIMIT 1
+                """,
+            )
+            if not next_comic_res.rows:
+                return _LocalResult([], None, 0)
+
+            chosen_slug = str(next_comic_res.rows[0][0])
+            print(f"[Comic Queue] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
+            return db_exec(
+                db_state,
+                """
+                SELECT j.id, j.source_id, j.comic_slug, j.chapter_number, j.source_chapter_url, s.base_url
+                FROM sync_jobs j
+                JOIN sync_sources s ON j.source_id = s.id
+                WHERE j.status = 'pending'
+                  AND j.retry_count < 3
+                  AND j.comic_slug = ?
+                ORDER BY j.chapter_number ASC, j.created_at ASC
+                LIMIT ?
+                """,
+                [chosen_slug, max_chapters],
+            )
 
         def _flush_github_backup():
             nonlocal pending_gh_files
@@ -1449,6 +1537,29 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
 
             if len(pending_gh_files) >= 120:
                 _flush_github_backup()
+
+            # Nếu bộ truyện hiện tại đã cào xong hết chap pending, đồng bộ lên D1 ngay để web hiển thị tức thì
+            cur_slug = str(jobs_res.rows[0][2])
+            rem_for_comic = db_exec(
+                db_state,
+                "SELECT COUNT(*) FROM sync_jobs WHERE comic_slug = ? AND status = 'pending' AND retry_count < 3",
+                [cur_slug],
+            ).rows
+            if not rem_for_comic or int(rem_for_comic[0][0]) == 0:
+                _flush_github_backup()
+                if (
+                    os.getenv("DISABLE_AUTO_D1_SYNC", "0").strip() != "1"
+                    and os.getenv("CF_ACCOUNT_ID", "").strip()
+                    and os.getenv("CF_API_TOKEN", "").strip()
+                ):
+                    try:
+                        import subprocess
+                        sync_script = os.path.join(_PROJECT_ROOT, "scripts", "sync_sqlite_to_d1.py")
+                        if os.path.exists(sync_script):
+                            print(f"[Live Publish] Bộ '{cur_slug}' đã hoàn tất -> đồng bộ lên D1...")
+                            subprocess.run([sys.executable, sync_script, "--skip-backup"], cwd=_PROJECT_ROOT, check=False)
+                    except Exception as live_err:
+                        print(f"[Cảnh báo Live Publish] {live_err}")
 
             # Nếu không còn đủ tối thiểu 45s hoặc không phải vòng liên tục thì thoát an toàn
             if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
@@ -1527,7 +1638,7 @@ if __name__ == "__main__":
         "--mode",
         type=str,
         default="auto",
-        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres", "process-jobs"],
+        choices=["auto", "watch-only", "deep-sweep", "single-url", "backfill-genres", "process-jobs", "check-updates"],
         help="Chế độ chạy crawler",
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")

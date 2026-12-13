@@ -196,6 +196,28 @@ def fetch_all_from_sqlite(db_path: str) -> dict:
             )
         except Exception:
             spotlights = []
+        try:
+            sync_sources = _rows_to_dicts(
+                conn.execute("SELECT id, name, base_url, feed_url, adapter_type, is_active, last_synced_at FROM sync_sources ORDER BY id ASC")
+            )
+        except Exception:
+            sync_sources = []
+        try:
+            watchlists = _rows_to_dicts(
+                conn.execute(
+                    """
+                    SELECT w.comic_id, c.slug AS comic_slug, s.name AS source_name, w.source_comic_url,
+                           w.last_known_chapter, w.avg_release_hours, w.check_interval_mins,
+                           w.priority, w.next_check_at, w.last_checked_at, w.last_new_chapter_at,
+                           w.consecutive_errors, w.status
+                    FROM comic_watchlists w
+                    JOIN comics c ON w.comic_id = c.id
+                    JOIN sync_sources s ON w.source_id = s.id
+                    """
+                )
+            )
+        except Exception:
+            watchlists = []
     finally:
         conn.close()
 
@@ -209,6 +231,8 @@ def fetch_all_from_sqlite(db_path: str) -> dict:
         "chapters": chapters,
         "site_settings": site_settings,
         "spotlight_campaigns": spotlights,
+        "sync_sources": sync_sources,
+        "comic_watchlists": watchlists,
     }
 
 
@@ -690,6 +714,42 @@ def restore_to_sqlite(snapshot: dict, db_path: str):
                 "INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (s["key"], s["value"]),
             )
+        for src in snapshot.get("sync_sources", []):
+            existing_src = conn.execute("SELECT id FROM sync_sources WHERE name = ? LIMIT 1", (src["name"],)).fetchone()
+            if existing_src:
+                conn.execute(
+                    "UPDATE sync_sources SET base_url = ?, feed_url = ?, is_active = ? WHERE id = ?",
+                    (src["base_url"], src["feed_url"], src.get("is_active", 1), existing_src[0]),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO sync_sources (name, base_url, feed_url, adapter_type, is_active) VALUES (?, ?, ?, ?, ?)",
+                    (src["name"], src["base_url"], src["feed_url"], src.get("adapter_type", "standard"), src.get("is_active", 1)),
+                )
+        for wl in snapshot.get("comic_watchlists", []):
+            c_row = conn.execute("SELECT id FROM comics WHERE slug = ? LIMIT 1", (wl.get("comic_slug"),)).fetchone()
+            s_row = conn.execute("SELECT id FROM sync_sources WHERE name = ? LIMIT 1", (wl.get("source_name"),)).fetchone()
+            if c_row and s_row:
+                conn.execute(
+                    """
+                    INSERT INTO comic_watchlists (
+                        comic_id, source_id, source_comic_url, last_known_chapter,
+                        avg_release_hours, check_interval_mins, priority, next_check_at,
+                        last_checked_at, last_new_chapter_at, consecutive_errors, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(comic_id) DO UPDATE SET
+                        source_id = excluded.source_id,
+                        source_comic_url = excluded.source_comic_url,
+                        last_known_chapter = MAX(comic_watchlists.last_known_chapter, excluded.last_known_chapter),
+                        status = excluded.status
+                    """,
+                    (
+                        c_row[0], s_row[0], wl["source_comic_url"], wl.get("last_known_chapter", 0),
+                        wl.get("avg_release_hours", 168), wl.get("check_interval_mins", 60), wl.get("priority", 5),
+                        wl.get("next_check_at"), wl.get("last_checked_at"), wl.get("last_new_chapter_at"),
+                        wl.get("consecutive_errors", 0), wl.get("status", "active"),
+                    ),
+                )
         conn.commit()
     finally:
         conn.close()

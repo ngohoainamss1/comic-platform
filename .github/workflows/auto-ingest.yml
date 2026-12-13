@@ -1,4 +1,4 @@
-name: Automated Chapter Sync & AVIF Compression
+name: Unified Auto-Ingest & Continuous Crawler
 
 on:
   schedule:
@@ -6,13 +6,17 @@ on:
   workflow_dispatch:
     inputs:
       comic_url:
-        description: 'URL bộ truyện cần cào ngay (để trống nếu quét tất cả nguồn)'
+        description: 'URL bộ truyện cần cào ngay (để trống nếu cào toàn bộ tự động)'
         required: false
         default: ''
       mode:
-        description: 'Chế độ chạy (auto / deep-sweep / watch-only / process-jobs)'
+        description: 'Chế độ chạy (auto / deep-sweep / process-jobs / backfill-genres)'
         required: false
         default: 'auto'
+      max_chapters:
+        description: 'Số chương tối đa mỗi truyện/đợt'
+        required: false
+        default: '300'
 
 concurrency:
   group: vinareader-auto-ingest
@@ -36,7 +40,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Chạy Crawler tự động cào, nén AVIF & xuất bản liên tục
+      - name: Khôi phục trạng thái comic.db từ GitHub Backup
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+        run: |
+          python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
+
+      - name: Chạy Crawler hợp nhất (cào xong toàn bộ chap từng truyện, song song, tự đổi domain)
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -48,23 +59,23 @@ jobs:
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
-          CRAWLER_CHAPTER_WORKERS: '10'
-          CRAWLER_IMAGE_WORKERS: '10'
-          CRAWLER_SCAN_WORKERS: '6'
-          CRAWLER_DISCOVERY_PAGES: '3'
-          CRAWLER_BATCH_LIMIT: '120'
+          CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
+          CRAWLER_CHAPTER_WORKERS: '12'
+          CRAWLER_IMAGE_WORKERS: '12'
+          CRAWLER_SCAN_WORKERS: '8'
+          CRAWLER_DISCOVERY_PAGES: '4'
+          CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
           CRAWLER_MAX_RUNTIME_SECONDS: '1500'
         run: |
           COMIC_URL="${{ github.event.inputs.comic_url }}"
           RUN_MODE="${{ github.event.inputs.mode }}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             export CRAWLER_MAX_RUNTIME_SECONDS=18000
-            export CRAWLER_BATCH_LIMIT=200
             export CRAWLER_DISCOVERY_PAGES=10
           fi
           if [ -z "$COMIC_URL" ]; then
-            python -m scripts.crawler.sync_manager --mode "${RUN_MODE:-auto}"
+            python -m scripts.crawler.sync_manager --mode "${RUN_MODE:-auto}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           else
-            python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL"
+            python -m scripts.crawler.sync_manager --comic-url "$COMIC_URL" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           fi
-          python scripts/backup_d1_and_sqlite.py --source auto --best-effort
+          python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

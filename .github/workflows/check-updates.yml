@@ -1,0 +1,67 @@
+name: Check New Chapters & Auto-Discover New Comics
+
+on:
+  schedule:
+    - cron: '15,45 * * * *'
+  workflow_dispatch:
+    inputs:
+      discovery_pages:
+        description: 'Số trang danh sách nguồn cần quét tìm truyện mới'
+        required: false
+        default: '5'
+
+concurrency:
+  group: vinareader-check-updates
+  cancel-in-progress: false
+
+jobs:
+  check-updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements.txt'
+
+      - name: Cài đặt Python dependencies (có cache)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Khôi phục trạng thái comic.db từ GitHub Backup
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+        run: |
+          python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
+
+      - name: Kiểm tra chap mới & phát hiện truyện mới để cào tự động
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          TURSO_DATABASE_URL: 'file:comic.db'
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
+          TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+          CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
+          CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
+          CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
+          CRAWLER_CHAPTER_WORKERS: '12'
+          CRAWLER_IMAGE_WORKERS: '12'
+          CRAWLER_SCAN_WORKERS: '8'
+          CRAWLER_DISCOVERY_PAGES: ${{ github.event.inputs.discovery_pages || '5' }}
+          CRAWLER_WATCHLIST_LIMIT: '60'
+          CRAWLER_BATCH_LIMIT: '300'
+          CRAWLER_MAX_RUNTIME_SECONDS: '1500'
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export CRAWLER_MAX_RUNTIME_SECONDS=9000
+          fi
+          python -m scripts.crawler.sync_manager --mode check-updates --max-chapters 300
+          python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort

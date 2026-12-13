@@ -10,6 +10,11 @@ import httpx
 import feedparser
 from bs4 import BeautifulSoup
 from .base import BaseSourceAdapter, ComicSummary, ComicDetail, ChapterInfo
+from scripts.crawler.domain_resolver import (
+    get_cached_origin,
+    resolve_live_source_origin,
+    rewrite_url_host,
+)
 
 try:
     from curl_cffi import requests as curl_requests, CurlOpt
@@ -98,7 +103,10 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             return ""
         return val
 
-    def _get(self, url: str, referer: str = "", extra_headers: dict | None = None) -> str:
+    def _get(self, url: str, referer: str = "", extra_headers: dict | None = None, _allow_failover: bool = True) -> str:
+        url = get_cached_origin(url)
+        if referer:
+            referer = get_cached_origin(referer)
         origin = self._origin_of(url)
         referer_candidates = []
         for candidate in (referer, origin, ""):
@@ -155,6 +163,16 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
             except Exception as err:
                 last_err = err
 
+        if _allow_failover:
+            live_origin, live_feed, changed = resolve_live_source_origin(origin.rstrip("/"), self.feed_url)
+            if changed:
+                self.base_url = live_origin
+                if live_feed:
+                    self.feed_url = live_feed
+                new_url = rewrite_url_host(url, live_origin)
+                new_ref = rewrite_url_host(referer, live_origin) if referer else live_origin + "/"
+                return self._get(new_url, referer=new_ref, extra_headers=extra_headers, _allow_failover=False)
+
         if blocked_err is not None:
             raise blocked_err
         raise RuntimeError(f"GET thất bại ({url}): {last_err}")
@@ -163,7 +181,7 @@ class StandardHtmlRssAdapter(BaseSourceAdapter):
         """Quét nhiều trang danh sách/cập nhật để tự động phát hiện toàn bộ truyện mới và cũ."""
         all_results: list[ComicSummary] = []
         seen_urls: set[str] = set()
-        orig_feed = self.feed_url
+        orig_feed = get_cached_origin(self.feed_url)
 
         for page_num in range(1, max(1, max_pages) + 1):
             if page_num == 1:
