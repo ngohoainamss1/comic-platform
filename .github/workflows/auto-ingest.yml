@@ -69,6 +69,7 @@ jobs:
           CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
           CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '200' }}
           CRAWLER_MAX_RUNTIME_SECONDS: '15000'
+          ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
           RUN_MODE="${{ github.event.inputs.mode }}"
           if [ -z "$RUN_MODE" ] || [ "$RUN_MODE" = "auto" ]; then

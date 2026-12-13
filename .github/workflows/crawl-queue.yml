@@ -62,6 +62,7 @@ jobs:
           CRAWLER_MAX_RUNTIME_SECONDS: '10800'
           CRAWLER_SHARD_ID: ${{ matrix.shard }}
           CRAWLER_TOTAL_SHARDS: '12'
+          ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
           python -m scripts.crawler.sync_manager \
             --mode process-jobs \
