@@ -8,6 +8,7 @@ to GH_BACKUP_REPO under `db-backup/` for:
 
 from __future__ import annotations
 
+import time
 import argparse
 import base64
 import gzip
