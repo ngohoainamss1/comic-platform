@@ -529,6 +529,26 @@ def push_backup_to_github(data_files: dict[str, bytes], manifest_files: dict[str
             if item.get("type") == "blob" and item.get("path", "").startswith("db-backup/")
         }
 
+        # Safety lock: never let a failed/empty runner overwrite a populated Edge catalog.
+        # A destructive reset must explicitly set ALLOW_EMPTY_EDGE_SNAPSHOT=1.
+        incoming_catalog = data_files.get("db-backup/comics.json", b"[]")
+        try:
+            incoming_count = len(json.loads(incoming_catalog.decode("utf-8")))
+        except Exception:
+            incoming_count = -1
+        if incoming_count == 0 and "db-backup/comics.json" in existing_blobs and os.getenv("ALLOW_EMPTY_EDGE_SNAPSHOT", "0") != "1":
+            old_res = client.get(
+                f"{base_api}/contents/db-backup/comics.json",
+                headers={**headers, "Accept": "application/vnd.github.raw+json"},
+            )
+            if old_res.status_code == 200:
+                try:
+                    if len(json.loads(old_res.text)) > 0:
+                        print("REFUSED: empty backup snapshot would overwrite a populated GitHub Edge catalog. Set ALLOW_EMPTY_EDGE_SNAPSHOT=1 only for a deliberate reset.")
+                        return False
+                except Exception:
+                    pass
+
         # Check if any data file actually changed
         changed_data: dict[str, bytes] = {}
         for path, raw_bytes in data_files.items():

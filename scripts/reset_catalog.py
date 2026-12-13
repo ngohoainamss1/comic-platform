@@ -88,6 +88,7 @@ def main() -> None:
     d1_reset()
 
     # Publish the empty catalog/sources state so Edge Store never serves deleted comics.
+    os.environ["ALLOW_EMPTY_EDGE_SNAPSHOT"] = "1"
     from backup_d1_and_sqlite import build_backup_files, fetch_all_from_sqlite, push_backup_to_github
     snapshot = fetch_all_from_sqlite(DB_PATH)
     data_files, manifest_files = build_backup_files(snapshot)

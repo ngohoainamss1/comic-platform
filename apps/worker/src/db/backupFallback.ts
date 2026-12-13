@@ -70,7 +70,7 @@ const _MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
 const MEM_TTL_MS = 120_000;
 const MEM_MAX_ENTRIES = 150;
 // Bump this only when a destructive catalog reset must immediately invalidate all Edge snapshots.
-const EDGE_CATALOG_CACHE_VERSION = '2026-12-14-reset-v1';
+const EDGE_CATALOG_CACHE_VERSION = '2026-12-14-recovery-v2';
 
 export function isEdgeCatalogEnabled(env: Env): boolean {
   return Boolean(env.GH_BACKUP_REPO && env.GH_TOKEN && env.CATALOG_SOURCE !== 'd1');

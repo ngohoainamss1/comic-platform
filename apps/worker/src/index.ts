@@ -12,7 +12,7 @@ import { fallbackGetGenres, fetchBackupJson, isEdgeCatalogEnabled, type BackupCa
 
 const app = new Hono<{ Bindings: Env }>();
 // Bump after a destructive catalog reset to use fresh Cloudflare Edge Cache keys immediately.
-const CATALOG_RESPONSE_CACHE_VERSION = '2026-12-14-reset-v1';
+const CATALOG_RESPONSE_CACHE_VERSION = '2026-12-14-recovery-v2';
 
 app.use(
   '*',

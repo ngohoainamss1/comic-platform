@@ -1,35 +1,31 @@
-name: Crawl Pending Chapters Queue (100x Matrix Parallel)
+name: Crawl Pending Chapters Queue (Safe Sequential)
+
+# IMPORTANT: A catalog uses one GitHub Edge snapshot. Multiple independent runners
+# restoring and publishing it race each other, which can overwrite new chapters.
+# Keep one writer; speed comes from 16 chapter workers + 16 image workers within it.
 
 on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
-      shards:
-        description: 'Số lượng matrix runners chạy song song (1-10)'
-        required: false
-        default: '6'
       max_comics:
-        description: 'Số bộ truyện tối đa mỗi shard'
+        description: 'Số bộ truyện tối đa cào trong 1 lần chạy'
         required: false
-        default: '30'
+        default: '25'
       max_chapters:
-        description: 'Số chương tối đa mỗi bộ'
+        description: 'Số chương tối đa mỗi bộ trong lần chạy'
         required: false
         default: '100'
 
 concurrency:
-  group: vinareader-crawl-queue-matrix
+  group: vinareader-crawl-queue
   cancel-in-progress: false
 
 jobs:
-  shard-runner:
+  crawl-queue:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
-      - name: Cào đồng thời shard ${{ matrix.shard }} (Tăng tốc tối đa x100)
+      - name: Cào sync_jobs (bộ ít chap trước, cũ trước)
         env:
           TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -57,16 +53,12 @@ jobs:
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
-          CRAWLER_CHAPTER_WORKERS: '24'
-          CRAWLER_IMAGE_WORKERS: '24'
-          CRAWLER_MAX_RUNTIME_SECONDS: '10800'
-          CRAWLER_SHARD_ID: ${{ matrix.shard }}
-          CRAWLER_TOTAL_SHARDS: '6'
+          CRAWLER_CHAPTER_WORKERS: '16'
+          CRAWLER_IMAGE_WORKERS: '16'
+          CRAWLER_MAX_RUNTIME_SECONDS: '12600'
         run: |
           python -m scripts.crawler.sync_manager \
             --mode process-jobs \
-            --max-comics "${{ github.event.inputs.max_comics || '30' }}" \
-            --max-chapters "${{ github.event.inputs.max_chapters || '100' }}" \
-            --shard-id "${{ matrix.shard }}" \
-            --total-shards "6"
+            --max-comics "${{ github.event.inputs.max_comics || '25' }}" \
+            --max-chapters "${{ github.event.inputs.max_chapters || '100' }}"
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
