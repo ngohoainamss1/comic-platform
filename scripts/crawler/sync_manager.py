@@ -1153,7 +1153,14 @@ def is_chapter_url(url: str) -> bool:
     return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
 
 
-def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int = BATCH_LIMIT, max_comics: int = 100):
+def run_sync(
+    single_comic_url: str = "",
+    mode: str = "auto",
+    max_chapters: int = BATCH_LIMIT,
+    max_comics: int = 100,
+    shard_id: int = 1,
+    total_shards: int = 1,
+):
     run_t0 = time.monotonic()
     db_state = {"client": get_db()}
     breaker = HostCircuitBreaker(threshold=3)
@@ -1477,8 +1484,8 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            # Giới hạn số lượng truyện tối đa cào trong 1 lần chạy (max_comics)
-            next_comic_res = db_exec(
+            # Lấy danh sách toàn bộ các bộ pending, sắp xếp theo ưu tiên (<=10 chap trước, cũ trước)
+            all_pending_comics = db_exec(
                 db_state,
                 f"""
                 SELECT j.comic_slug, COUNT(*) AS pending_cnt
@@ -1495,21 +1502,36 @@ def run_sync(single_comic_url: str = "", mode: str = "auto", max_chapters: int =
                     COUNT(*) ASC,
                     MIN(j.created_at) ASC,
                     MIN(j.id) ASC
-                LIMIT 1
                 """,
-            )
-            if not next_comic_res.rows:
+            ).rows
+
+            if not all_pending_comics:
                 return _LocalResult([], None, 0)
 
-            chosen_slug = str(next_comic_res.rows[0][0])
-            with _STATE_LOCK:
-                if chosen_slug not in processed_comics_set:
-                    processed_comics_set.add(chosen_slug)
-                    if len(processed_comics_set) > max_comics:
-                        print(f"[Giới hạn] Đã đạt số lượng truyện tối đa trong phiên ({max_comics} bộ). Dừng cào thêm truyện mới.")
-                        return _LocalResult([], None, 0)
+            # Phân phối shard nếu total_shards > 1
+            sharded_slugs = []
+            for idx, row in enumerate(all_pending_comics):
+                slug = str(row[0])
+                if total_shards <= 1 or (idx % total_shards) == (shard_id - 1):
+                    sharded_slugs.append(slug)
 
-            print(f"[Comic Queue ({len(processed_comics_set)}/{max_comics})] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
+            # Lọc các slug chưa cào trong phiên và thuộc shard này
+            chosen_slug = ""
+            for slug in sharded_slugs:
+                with _STATE_LOCK:
+                    if slug not in processed_comics_set:
+                        processed_comics_set.add(slug)
+                        chosen_slug = slug
+                        break
+
+            if not chosen_slug:
+                return _LocalResult([], None, 0)
+
+            if len(processed_comics_set) > max_comics:
+                print(f"[Shard {shard_id}/{total_shards}] Đã đạt số lượng truyện tối đa trong phiên ({max_comics} bộ). Dừng.")
+                return _LocalResult([], None, 0)
+
+            print(f"[Shard {shard_id}/{total_shards} | Comic Queue ({len(processed_comics_set)}/{max_comics})] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
             return db_exec(
                 db_state,
                 """
@@ -1717,10 +1739,14 @@ if __name__ == "__main__":
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")
     parser.add_argument("--max-comics", type=int, default=100, help="Số lượng truyện tối đa cào trong 1 lần chạy")
+    parser.add_argument("--shard-id", type=int, default=int(os.getenv("CRAWLER_SHARD_ID", "1")), help="Shard ID hiện tại")
+    parser.add_argument("--total-shards", type=int, default=int(os.getenv("CRAWLER_TOTAL_SHARDS", "1")), help="Tổng số shard song song")
     args = parser.parse_args()
     run_sync(
         single_comic_url=args.comic_url.strip(),
         mode=args.mode,
         max_chapters=max(1, args.max_chapters),
         max_comics=max(1, args.max_comics),
+        shard_id=max(1, args.shard_id),
+        total_shards=max(1, args.total_shards),
     )
