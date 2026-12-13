@@ -70,4 +70,4 @@ jobs:
           VITE_MIRROR_GIST_URL: ${{ secrets.VITE_MIRROR_GIST_URL }}
         run: |
           pnpm build
-          npx wrangler pages deploy dist --project-name=comic-platform --branch=main
+          npx wrangler pages deploy dist --project-name=comic-platform --branch=main --yes
