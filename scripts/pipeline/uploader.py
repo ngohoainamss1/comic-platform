@@ -3,6 +3,7 @@ import os
 import json
 import time
 import base64
+import random
 from concurrent.futures import ThreadPoolExecutor
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
@@ -240,14 +241,6 @@ def upload_batch_to_github_backup(
     base_api = f"https://api.github.com/repos/{gh_repo}"
 
     try:
-        ref_res = _HTTP_POOL.get(f"{base_api}/git/ref/heads/main", headers=headers)
-        ref_res.raise_for_status()
-        latest_commit_sha = ref_res.json()["object"]["sha"]
-
-        commit_res = _HTTP_POOL.get(f"{base_api}/git/commits/{latest_commit_sha}", headers=headers)
-        commit_res.raise_for_status()
-        base_tree_sha = commit_res.json()["tree"]["sha"]
-
         clean_items = [(lp, rp.lstrip("/")) for lp, rp in files]
         tree_entries = []
         uploaded_map: dict[str, str] = {}
@@ -264,34 +257,47 @@ def upload_batch_to_github_backup(
                 )
                 uploaded_map[clean_rp] = clean_rp
 
-        tree_res = _HTTP_POOL.post(
-            f"{base_api}/git/trees",
-            headers=headers,
-            json={"base_tree": base_tree_sha, "tree": tree_entries},
-        )
-        tree_res.raise_for_status()
-        new_tree_sha = tree_res.json()["sha"]
+        for attempt in range(1, 6):
+            ref_res = _HTTP_POOL.get(f"{base_api}/git/ref/heads/main", headers=headers)
+            ref_res.raise_for_status()
+            latest_commit_sha = ref_res.json()["object"]["sha"]
 
-        new_commit_res = _HTTP_POOL.post(
-            f"{base_api}/git/commits",
-            headers=headers,
-            json={
-                "message": commit_message,
-                "tree": new_tree_sha,
-                "parents": [latest_commit_sha],
-            },
-        )
-        new_commit_res.raise_for_status()
-        new_commit_sha = new_commit_res.json()["sha"]
+            commit_res = _HTTP_POOL.get(f"{base_api}/git/commits/{latest_commit_sha}", headers=headers)
+            commit_res.raise_for_status()
+            base_tree_sha = commit_res.json()["tree"]["sha"]
 
-        patch_res = _HTTP_POOL.patch(
-            f"{base_api}/git/refs/heads/main",
-            headers=headers,
-            json={"sha": new_commit_sha},
-        )
-        patch_res.raise_for_status()
+            tree_res = _HTTP_POOL.post(
+                f"{base_api}/git/trees",
+                headers=headers,
+                json={"base_tree": base_tree_sha, "tree": tree_entries},
+            )
+            tree_res.raise_for_status()
+            new_tree_sha = tree_res.json()["sha"]
 
-        return uploaded_map
+            new_commit_res = _HTTP_POOL.post(
+                f"{base_api}/git/commits",
+                headers=headers,
+                json={
+                    "message": commit_message,
+                    "tree": new_tree_sha,
+                    "parents": [latest_commit_sha],
+                },
+            )
+            new_commit_res.raise_for_status()
+            new_commit_sha = new_commit_res.json()["sha"]
+
+            patch_res = _HTTP_POOL.patch(
+                f"{base_api}/git/refs/heads/main",
+                headers=headers,
+                json={"sha": new_commit_sha},
+            )
+            if patch_res.status_code in (409, 422) and attempt < 5:
+                time.sleep(0.4 * attempt + random.uniform(0.1, 0.8))
+                continue
+            patch_res.raise_for_status()
+            return uploaded_map
+
+        return {}
     except Exception as e:
         print(f"[Cảnh báo GitHub Backup Batch] {e}")
         return {}

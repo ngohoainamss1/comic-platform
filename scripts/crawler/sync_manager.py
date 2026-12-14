@@ -8,6 +8,7 @@ _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 import time
+import zlib
 import shutil
 import tempfile
 import argparse
@@ -69,6 +70,7 @@ IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "10"))
 SCAN_WORKERS = int(os.getenv("CRAWLER_SCAN_WORKERS", "6"))
 DISCOVERY_PAGES = int(os.getenv("CRAWLER_DISCOVERY_PAGES", "3"))
 BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "80"))
+MAX_PENDING_PER_COMIC = int(os.getenv("CRAWLER_MAX_PENDING_PER_COMIC", "20"))
 WATCHLIST_SCAN_LIMIT = int(os.getenv("CRAWLER_WATCHLIST_LIMIT", "45"))
 MAX_RUNTIME_SECONDS = int(os.getenv("CRAWLER_MAX_RUNTIME_SECONDS", "1140"))
 AVIF_MAX_WIDTH = int(os.getenv("AVIF_MAX_WIDTH", "1440"))
@@ -167,7 +169,10 @@ _IMG_HTTPX = httpx.Client(
     timeout=30.0,
     follow_redirects=True,
     proxy=CRAWLER_PROXY or None,
-    limits=httpx.Limits(max_connections=48, max_keepalive_connections=24),
+    limits=httpx.Limits(
+        max_connections=max(64, IMAGE_WORKERS * 3),
+        max_keepalive_connections=max(32, IMAGE_WORKERS * 2),
+    ),
 )
 
 
@@ -1499,7 +1504,8 @@ def run_sync(
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            # Lấy danh sách toàn bộ các bộ pending, phân phối theo shard_id và total_shards bằng hash deterministic
+            having_clause = f"HAVING COUNT(*) <= {MAX_PENDING_PER_COMIC}" if MAX_PENDING_PER_COMIC > 0 else ""
+            # Lấy danh sách toàn bộ các bộ pending, phân phối theo shard_id và total_shards bằng CRC32 deterministic
             all_pending_comics = db_exec(
                 db_state,
                 f"""
@@ -1512,7 +1518,7 @@ def run_sync(
                   AND j.retry_count < 3
                   {filter_clause}
                 GROUP BY j.comic_slug
-                HAVING COUNT(*) <= 20
+                {having_clause}
                 ORDER BY
                     MIN(j.created_at) ASC,
                     MIN(j.id) ASC
@@ -1522,11 +1528,16 @@ def run_sync(
             if not all_pending_comics:
                 return _LocalResult([], None, 0)
 
-            # Lọc đúng bộ thuộc shard này và chưa cào trong phiên
+            with _STATE_LOCK:
+                if len(processed_comics_set) >= max_comics:
+                    print(f"[Shard {shard_id}/{total_shards}] Đã đạt số lượng truyện tối đa trong phiên ({max_comics} bộ). Dừng.")
+                    return _LocalResult([], None, 0)
+
+            # Lọc đúng bộ thuộc shard này và chưa cào trong phiên (dùng zlib.crc32 ổn định giữa mọi tiến trình)
             chosen_slug = ""
             for row in all_pending_comics:
                 slug = str(row[0])
-                if total_shards > 1 and (abs(hash(slug)) % total_shards) != (shard_id - 1):
+                if total_shards > 1 and (zlib.crc32(slug.encode("utf-8")) % total_shards) != (shard_id - 1):
                     continue
                 with _STATE_LOCK:
                     if slug not in processed_comics_set:
@@ -1535,10 +1546,6 @@ def run_sync(
                         break
 
             if not chosen_slug:
-                return _LocalResult([], None, 0)
-
-            if len(processed_comics_set) > max_comics:
-                print(f"[Shard {shard_id}/{total_shards}] Đã đạt số lượng truyện tối đa trong phiên ({max_comics} bộ). Dừng.")
                 return _LocalResult([], None, 0)
 
             print(f"[Shard {shard_id}/{total_shards} | Comic Queue ({len(processed_comics_set)}/{max_comics})] Tập trung cào toàn bộ chương của bộ '{chosen_slug}'...")
@@ -1635,13 +1642,17 @@ def run_sync(
             ).rows
             if not rem_for_comic or int(rem_for_comic[0][0]) == 0:
                 _flush_github_backup()
-                if GH_BACKUP_REPO and GH_TOKEN:
+                should_live_publish = (total_shards <= 1) or (batch_round % 5 == 0)
+                if GH_BACKUP_REPO and GH_TOKEN and should_live_publish:
                     try:
                         import subprocess
                         edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
                         if os.path.exists(edge_script):
                             print(f"[Live Publish | GitHub Edge] Bộ '{cur_slug}' đã hoàn tất -> cập nhật Edge Catalog (0 D1 reads/writes)...")
-                            subprocess.run([sys.executable, edge_script, "--source", "sqlite", "--best-effort"], cwd=_PROJECT_ROOT, check=False)
+                            cmd = [sys.executable, edge_script, "--source", "sqlite", "--best-effort"]
+                            if total_shards > 1:
+                                cmd.append("--merge-remote")
+                            subprocess.run(cmd, cwd=_PROJECT_ROOT, check=False)
                     except Exception as live_err:
                         print(f"[Cảnh báo Live Publish] {live_err}")
                 if (
@@ -1684,8 +1695,9 @@ def run_sync(
 
         # 6. Gửi báo cáo Telegram dạng Dashboard nếu có cập nhật hoặc có cảnh báo Circuit Breaker
         tripped = breaker.tripped_hosts()
+        shard_tag = f" | Shard {shard_id}/{total_shards}" if total_shards > 1 else ""
         if new_comics_log or total_published > 0 or tripped:
-            lines = [f"<b>[VinaReader Sync v2 | {mode}]</b> ({total_elapsed:.0f}s)"]
+            lines = [f"<b>[VinaReader Sync v2 | {mode}{shard_tag}]</b> ({total_elapsed:.0f}s)"]
             if new_comics_log:
                 lines.append(f"🆕 <b>Bộ mới ({len(new_comics_log)}):</b> " + ", ".join(new_comics_log[:8]))
             if total_published > 0:
@@ -1726,13 +1738,16 @@ def run_sync(
                     subprocess.run([sys.executable, sync_script], cwd=_PROJECT_ROOT, check=False)
             except Exception as sync_err:
                 print(f"[Cảnh báo D1 Delta-Sync] {sync_err}")
-        elif GH_BACKUP_REPO and GH_TOKEN:
+        elif GH_BACKUP_REPO and GH_TOKEN and (total_shards <= 1 or published_by_comic or new_comics_log or mode == "oldest-discovery"):
             try:
                 import subprocess
                 edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
                 if os.path.exists(edge_script):
                     print("[GitHub Edge Publish] Đang cập nhật Edge Catalog JSON (0 D1 quota)...")
-                    subprocess.run([sys.executable, edge_script, "--source", "sqlite", "--best-effort"], cwd=_PROJECT_ROOT, check=False)
+                    cmd = [sys.executable, edge_script, "--source", "sqlite", "--best-effort"]
+                    if total_shards > 1:
+                        cmd.append("--merge-remote")
+                    subprocess.run(cmd, cwd=_PROJECT_ROOT, check=False)
             except Exception as edge_err:
                 print(f"[Cảnh báo GitHub Edge] {edge_err}")
 

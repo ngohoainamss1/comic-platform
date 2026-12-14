@@ -15,8 +15,11 @@ import gzip
 import hashlib
 import json
 import os
+import random
+import shutil
 import sqlite3
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -631,6 +634,8 @@ def push_backup_to_github(data_files: dict[str, bytes], manifest_files: dict[str
             headers=headers,
             json={"sha": new_commit_sha},
         )
+        if patch_res.status_code in (409, 422):
+            raise RuntimeError(f"FAST_FORWARD_CONFLICT: {patch_res.status_code}")
         patch_res.raise_for_status()
         print(f"DB backup committed: {new_commit_sha[:10]}")
         return True
@@ -725,7 +730,7 @@ def restore_to_sqlite(snapshot: dict, db_path: str):
                     likes_count = MAX(comics.likes_count, excluded.likes_count),
                     rating_avg = excluded.rating_avg,
                     rating_count = MAX(comics.rating_count, excluded.rating_count),
-                    updated_at = excluded.updated_at
+                    updated_at = CASE WHEN COALESCE(excluded.updated_at, '') > COALESCE(comics.updated_at, '') THEN excluded.updated_at ELSE comics.updated_at END
                 """,
                 (
                     c["slug"], c["title"], c.get("alt_titles", ""), c.get("description", ""),
@@ -764,6 +769,7 @@ def restore_to_sqlite(snapshot: dict, db_path: str):
                 VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(comic_id, chapter_number) DO UPDATE SET
                     title = excluded.title,
+                    views = MAX(chapters.views, excluded.views),
                     pages_json = CASE WHEN excluded.pages_json != '[]' THEN excluded.pages_json ELSE chapters.pages_json END
                 """,
                 (new_cid, ch["chapter_number"], ch.get("title", ""), ch.get("views", 0), ch.get("pages_json", "[]"), ch.get("created_at")),
@@ -958,12 +964,54 @@ def restore_to_d1(snapshot: dict, db_id: str):
     print(f"Restored snapshot into Cloudflare D1 ({db_id}) successfully.")
 
 
+def merge_snapshots_via_sqlite(remote_snapshot: dict, local_snapshot: dict, schema_source_db: str) -> dict:
+    """Merge remote and local snapshots safely without ID collisions using a temporary SQLite DB."""
+    fd, tmp_db = tempfile.mkstemp(prefix="merge_backup_", suffix=".db")
+    os.close(fd)
+    try:
+        src_conn = sqlite3.connect(schema_source_db, timeout=30.0)
+        try:
+            ddl_rows = src_conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL"
+            ).fetchall()
+        finally:
+            src_conn.close()
+
+        dst_conn = sqlite3.connect(tmp_db, timeout=30.0)
+        try:
+            for (ddl,) in ddl_rows:
+                try:
+                    dst_conn.execute(ddl)
+                except Exception:
+                    pass
+            dst_conn.commit()
+        finally:
+            dst_conn.close()
+
+        restore_to_sqlite(remote_snapshot, tmp_db)
+        restore_to_sqlite(local_snapshot, tmp_db)
+        return fetch_all_from_sqlite(tmp_db)
+    finally:
+        for p in (tmp_db, f"{tmp_db}-wal", f"{tmp_db}-shm"):
+            if os.path.exists(p):
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="Backup/Restore D1 & SQLite to GH_BACKUP_REPO")
     parser.add_argument("--source", choices=["auto", "d1", "sqlite"], default="auto", help="Data source for backup export")
     parser.add_argument("--d1-id", default=D1_DATABASE_ID, help="Cloudflare D1 database ID")
     parser.add_argument("--restore-sqlite", action="store_true", help="Restore latest GitHub backup into local comic.db")
     parser.add_argument("--restore-d1", action="store_true", help="Restore latest GitHub backup into Cloudflare D1")
+    parser.add_argument(
+        "--merge-remote",
+        action="store_true",
+        default=os.getenv("BACKUP_MERGE_REMOTE", "0").strip() == "1",
+        help="Merge local SQLite snapshot with latest GitHub remote snapshot before pushing (safe for sharded runners)",
+    )
     parser.add_argument("--best-effort", action="store_true", help="Warn instead of failing with non-zero exit code")
     args = parser.parse_args()
 
@@ -990,8 +1038,33 @@ def main():
             if snapshot is None:
                 snapshot = fetch_all_from_sqlite(DB_PATH)
 
-        data_files, manifest_files = build_backup_files(snapshot)
-        push_backup_to_github(data_files, manifest_files)
+        for attempt in range(1, 6):
+            push_snapshot = snapshot
+            if args.merge_remote and GH_BACKUP_REPO and GH_TOKEN and os.path.exists(DB_PATH):
+                try:
+                    remote_snap = download_snapshot_from_github()
+                    push_snapshot = merge_snapshots_via_sqlite(remote_snap, snapshot, DB_PATH)
+                    print(
+                        f"[Merge Remote] Đã hợp nhất snapshot từ GitHub ({len(remote_snap.get('chapters', []))} remote chaps "
+                        f"+ {len(snapshot.get('chapters', []))} local chaps -> {len(push_snapshot.get('chapters', []))} total)."
+                    )
+                except httpx.HTTPStatusError as he:
+                    if he.response.status_code != 404:
+                        print(f"[Warn] Không thể tải remote snapshot để merge ({he}), đẩy local snapshot...")
+                except Exception as me:
+                    print(f"[Warn] Merge remote thất bại ({me}), đẩy local snapshot...")
+
+            data_files, manifest_files = build_backup_files(push_snapshot)
+            try:
+                push_backup_to_github(data_files, manifest_files)
+                break
+            except RuntimeError as err:
+                if "FAST_FORWARD_CONFLICT" in str(err) and attempt < 5:
+                    wait_s = 0.6 * attempt + random.uniform(0.2, 1.5)
+                    print(f"[Conflict Retry {attempt}/5] Nhánh main vừa được shard khác cập nhật, thử merge lại sau {wait_s:.1f}s...")
+                    time.sleep(wait_s)
+                    continue
+                raise
     except Exception as e:
         if args.best_effort:
             print(f"[Warn] Backup operation failed (best-effort): {e}")
