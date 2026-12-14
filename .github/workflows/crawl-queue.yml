@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
-      - name: Cào đồng thời shard ${{ matrix.shard }} (Tăng tốc tối đa x1000 Ultra)
+      - name: Chạy Unified Single-Pass Crawler (Tìm truyện cũ nhất -> Cào chap -> Up web ngay)
         env:
           TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -60,14 +60,7 @@ jobs:
           CRAWLER_CHAPTER_WORKERS: '32'
           CRAWLER_IMAGE_WORKERS: '32'
           CRAWLER_MAX_RUNTIME_SECONDS: '10800'
-          CRAWLER_SHARD_ID: ${{ matrix.shard }}
-          CRAWLER_TOTAL_SHARDS: '12'
           ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
-          python -m scripts.crawler.sync_manager \
-            --mode process-jobs \
-            --max-comics "${{ github.event.inputs.max_comics || '50' }}" \
-            --max-chapters "${{ github.event.inputs.max_chapters || '200' }}" \
-            --shard-id "${{ matrix.shard }}" \
-            --total-shards "12"
+          python scripts/crawler/unified_crawl.py
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
