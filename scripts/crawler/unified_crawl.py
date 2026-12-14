@@ -13,6 +13,8 @@ def run_unified_crawler():
     parser = argparse.ArgumentParser(description="VinaReader Unified Single-Pass Crawler")
     parser.add_argument("--max-comics", type=int, default=int(os.getenv("CRAWLER_MAX_COMICS", "200")), help="Số lượng truyện tối đa trong phiên")
     parser.add_argument("--max-chapters", type=int, default=int(os.getenv("CRAWLER_BATCH_LIMIT", "300")), help="Số chương tối đa mỗi truyện")
+    parser.add_argument("--shard-id", type=int, default=int(os.getenv("CRAWLER_SHARD_ID", "1")), help="Shard ID hiện tại")
+    parser.add_argument("--total-shards", type=int, default=int(os.getenv("CRAWLER_TOTAL_SHARDS", "1")), help="Tổng số shard song song")
     args = parser.parse_args()
 
     print("=== VinaReader True Single-Pass Sequential Crawler ===")
@@ -20,13 +22,13 @@ def run_unified_crawler():
     
     try:
         # We run discovery and immediate processing in a single integrated flow
-        print(f"[Unified Pipeline] Starting oldest-first discovery and sequential immediate execution (max_comics={args.max_comics})...")
+        print(f"[Unified Pipeline] Starting oldest-first discovery and sequential immediate execution (max_comics={args.max_comics}, shard={args.shard_id}/{args.total_shards})...")
         
         # Step 1: Discover oldest comics into sync_jobs
-        run_sync(mode="oldest-discovery", max_comics=args.max_comics, max_chapters=args.max_chapters)
+        run_sync(mode="oldest-discovery", max_comics=args.max_comics, max_chapters=args.max_chapters, shard_id=args.shard_id, total_shards=args.total_shards)
         
         # Step 2: Process pending jobs comic by comic completely before next
-        run_sync(mode="process-jobs", max_comics=args.max_comics, max_chapters=args.max_chapters)
+        run_sync(mode="process-jobs", max_comics=args.max_comics, max_chapters=args.max_chapters, shard_id=args.shard_id, total_shards=args.total_shards)
         
         print("[Unified Crawler] Complete sequential batch finished successfully.")
     except Exception as e:

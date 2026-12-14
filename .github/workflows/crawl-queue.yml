@@ -62,5 +62,5 @@ jobs:
           CRAWLER_MAX_RUNTIME_SECONDS: '10800'
           ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
-          python scripts/crawler/unified_crawl.py
+          python scripts/crawler/unified_crawl.py --shard-id ${{ matrix.shard }} --total-shards 12
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
