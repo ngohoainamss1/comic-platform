@@ -1012,10 +1012,32 @@ def main():
         default=os.getenv("BACKUP_MERGE_REMOTE", "0").strip() == "1",
         help="Merge local SQLite snapshot with latest GitHub remote snapshot before pushing (safe for sharded runners)",
     )
+    parser.add_argument(
+        "--merge-dbs",
+        nargs="+",
+        default=[],
+        help="Merge multiple shard SQLite DB files into local comic.db before exporting/pushing",
+    )
     parser.add_argument("--best-effort", action="store_true", help="Warn instead of failing with non-zero exit code")
     args = parser.parse_args()
 
     try:
+        if args.merge_dbs:
+            valid_dbs = [p for p in args.merge_dbs if os.path.exists(p)]
+            if valid_dbs:
+                base_db = DB_PATH if os.path.exists(DB_PATH) else valid_dbs[0]
+                if base_db != DB_PATH:
+                    shutil.copy2(base_db, DB_PATH)
+                for extra_db in valid_dbs:
+                    if os.path.abspath(extra_db) == os.path.abspath(DB_PATH):
+                        continue
+                    try:
+                        extra_snap = fetch_all_from_sqlite(extra_db)
+                        restore_to_sqlite(extra_snap, DB_PATH)
+                    except Exception as me:
+                        print(f"[Warn] Bỏ qua merge DB {extra_db}: {me}")
+                print(f"[Merge DBs] Đã hợp nhất {len(valid_dbs)} shard SQLite DB vào {DB_PATH}.")
+
         if args.restore_sqlite or args.restore_d1:
             snapshot = download_snapshot_from_github()
             if args.restore_sqlite:
@@ -1038,7 +1060,7 @@ def main():
             if snapshot is None:
                 snapshot = fetch_all_from_sqlite(DB_PATH)
 
-        for attempt in range(1, 6):
+        for attempt in range(1, 13):
             push_snapshot = snapshot
             if args.merge_remote and GH_BACKUP_REPO and GH_TOKEN and os.path.exists(DB_PATH):
                 try:
@@ -1059,9 +1081,9 @@ def main():
                 push_backup_to_github(data_files, manifest_files)
                 break
             except RuntimeError as err:
-                if "FAST_FORWARD_CONFLICT" in str(err) and attempt < 5:
-                    wait_s = 0.6 * attempt + random.uniform(0.2, 1.5)
-                    print(f"[Conflict Retry {attempt}/5] Nhánh main vừa được shard khác cập nhật, thử merge lại sau {wait_s:.1f}s...")
+                if "FAST_FORWARD_CONFLICT" in str(err) and attempt < 12:
+                    wait_s = min(15.0, 0.5 * attempt) + random.uniform(0.3, 2.5)
+                    print(f"[Conflict Retry {attempt}/12] Nhánh main vừa được shard khác cập nhật, thử merge lại sau {wait_s:.1f}s...")
                     time.sleep(wait_s)
                     continue
                 raise

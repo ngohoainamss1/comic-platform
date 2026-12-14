@@ -28,17 +28,31 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           HMAC_SECRET_KEY: ${{ secrets.HMAC_SECRET_KEY }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKENS: ${{ secrets.TG_BOT_TOKENS }}
+          TG_BOT_TOKEN_2: ${{ secrets.TG_BOT_TOKEN_2 }}
+          TG_BOT_TOKEN_3: ${{ secrets.TG_BOT_TOKEN_3 }}
+          TG_BOT_TOKEN_4: ${{ secrets.TG_BOT_TOKEN_4 }}
+          TG_BOT_TOKEN_5: ${{ secrets.TG_BOT_TOKEN_5 }}
+          TG_BOT_TOKEN_6: ${{ secrets.TG_BOT_TOKEN_6 }}
+          TG_BOT_TOKEN_7: ${{ secrets.TG_BOT_TOKEN_7 }}
+          TG_BOT_TOKEN_8: ${{ secrets.TG_BOT_TOKEN_8 }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: |
+          COMBINED_TG_TOKENS=$(printf "%s,%s,%s,%s,%s,%s,%s,%s" \
+            "$TG_BOT_TOKENS" "$TG_BOT_TOKEN_2" "$TG_BOT_TOKEN_3" "$TG_BOT_TOKEN_4" \
+            "$TG_BOT_TOKEN_5" "$TG_BOT_TOKEN_6" "$TG_BOT_TOKEN_7" "$TG_BOT_TOKEN_8" \
+            | tr ',' '\n' | sed '/^$/d' | paste -sd ',' -)
           jq -n \
             --arg hmac "$HMAC_SECRET_KEY" \
             --arg tg_token "$TG_BOT_TOKEN" \
+            --arg tg_tokens "$COMBINED_TG_TOKENS" \
             --arg gh_token "$GH_TOKEN" \
             --arg gh_repo "$GH_BACKUP_REPO" \
             '{
               HMAC_SECRET_KEY: $hmac,
               TG_BOT_TOKEN: $tg_token,
+              TG_BOT_TOKENS: $tg_tokens,
               GH_TOKEN: $gh_token,
               GH_BACKUP_REPO: $gh_repo
             }' > secrets.json

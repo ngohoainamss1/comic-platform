@@ -1,29 +1,29 @@
-name: Crawl Pending Chapters Queue (1000x Ultra-Parallel Sharded)
+name: Crawl Pending Chapters Queue (1000x Ultra-Parallel Sharded 6H)
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       shards:
-        description: 'Số lượng matrix runners chạy song song (1-15)'
+        description: 'Số lượng matrix runners chạy song song (1-25)'
         required: false
-        default: '12'
+        default: '20'
       max_comics:
         description: 'Số bộ truyện tối đa mỗi shard'
         required: false
-        default: '50'
+        default: '300'
       max_chapters:
         description: 'Số chương tối đa mỗi bộ trong lần chạy'
         required: false
-        default: '200'
+        default: '300'
       max_pending_per_comic:
         description: 'Giới hạn số chương pending tối đa mỗi bộ (0 = không giới hạn)'
         required: false
-        default: '20'
+        default: '0'
 
 concurrency:
-  group: vinareader-crawl-queue-matrix-ultra
+  group: vinareader-crawl-queue-matrix-ultra-6h
   cancel-in-progress: false
 
 jobs:
@@ -39,17 +39,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tính toán cấu hình Matrix Shards
+      - name: Tính toán cấu hình Matrix Shards (Ultra-Parallel)
         id: calc
         shell: bash
         run: |
-          RAW_SHARDS="${{ github.event.inputs.shards || '12' }}"
-          RAW_COMICS="${{ github.event.inputs.max_comics || '50' }}"
-          RAW_CHAPS="${{ github.event.inputs.max_chapters || '200' }}"
-          RAW_PENDING="${{ github.event.inputs.max_pending_per_comic || '20' }}"
+          RAW_SHARDS="${{ github.event.inputs.shards || '20' }}"
+          RAW_COMICS="${{ github.event.inputs.max_comics || '300' }}"
+          RAW_CHAPS="${{ github.event.inputs.max_chapters || '300' }}"
+          RAW_PENDING="${{ github.event.inputs.max_pending_per_comic || '0' }}"
           python3 - <<PY
           import json, os
-          shards = max(1, min(15, int("${RAW_SHARDS}")))
+          shards = max(1, min(25, int("${RAW_SHARDS}")))
           max_comics = max(1, int("${RAW_COMICS}"))
           max_chapters = max(1, int("${RAW_CHAPS}"))
           max_pending = max(0, int("${RAW_PENDING}"))
@@ -79,10 +79,18 @@ jobs:
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Discovery hàng đợi truyện cũ → mới (chạy 1 lần cho toàn bộ shards)
+      - name: Discovery hàng đợi truyện cũ → mới (chạy song song 16 luồng)
         env:
           TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKENS: ${{ secrets.TG_BOT_TOKENS }}
+          TG_BOT_TOKEN_2: ${{ secrets.TG_BOT_TOKEN_2 }}
+          TG_BOT_TOKEN_3: ${{ secrets.TG_BOT_TOKEN_3 }}
+          TG_BOT_TOKEN_4: ${{ secrets.TG_BOT_TOKEN_4 }}
+          TG_BOT_TOKEN_5: ${{ secrets.TG_BOT_TOKEN_5 }}
+          TG_BOT_TOKEN_6: ${{ secrets.TG_BOT_TOKEN_6 }}
+          TG_BOT_TOKEN_7: ${{ secrets.TG_BOT_TOKEN_7 }}
+          TG_BOT_TOKEN_8: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
           TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
@@ -90,11 +98,12 @@ jobs:
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
-          CRAWLER_SCAN_WORKERS: '8'
-          CRAWLER_MAX_RUNTIME_SECONDS: '1200'
+          CRAWLER_SCAN_WORKERS: '16'
+          CRAWLER_GH_IMAGE_BACKUP: '0'
+          CRAWLER_MAX_RUNTIME_SECONDS: '1500'
         run: |
           DISCOVERY_LIMIT=$(( ${{ steps.calc.outputs.total_shards }} * ${{ steps.calc.outputs.max_comics }} ))
-          if [ "$DISCOVERY_LIMIT" -gt 200 ]; then DISCOVERY_LIMIT=200; fi
+          if [ "$DISCOVERY_LIMIT" -gt 600 ]; then DISCOVERY_LIMIT=600; fi
           python scripts/crawler/unified_crawl.py --mode discovery-only --max-comics "$DISCOVERY_LIMIT" --max-chapters "${{ steps.calc.outputs.max_chapters }}"
           python scripts/backup_d1_and_sqlite.py --source sqlite --merge-remote --best-effort
 
@@ -112,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.prepare.outputs.matrix) }}
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -122,10 +131,11 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'requirements.txt'
 
-      - name: Cài đặt Python dependencies
+      - name: Cài đặt Python dependencies & libvips
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          sudo apt-get update && sudo apt-get install -y libvips-dev
 
       - name: Tải comic.db đã chuẩn bị từ prepare job
         id: dl_db
@@ -142,21 +152,36 @@ jobs:
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
         run: python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Chạy Unified Crawler (Process-Only Sharded)
+      - name: Chạy Unified Crawler (Process-Only Sharded - 6h Continuous Multi-Bot)
         env:
           TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKENS: ${{ secrets.TG_BOT_TOKENS }}
+          TG_BOT_TOKEN_2: ${{ secrets.TG_BOT_TOKEN_2 }}
+          TG_BOT_TOKEN_3: ${{ secrets.TG_BOT_TOKEN_3 }}
+          TG_BOT_TOKEN_4: ${{ secrets.TG_BOT_TOKEN_4 }}
+          TG_BOT_TOKEN_5: ${{ secrets.TG_BOT_TOKEN_5 }}
+          TG_BOT_TOKEN_6: ${{ secrets.TG_BOT_TOKEN_6 }}
+          TG_BOT_TOKEN_7: ${{ secrets.TG_BOT_TOKEN_7 }}
+          TG_BOT_TOKEN_8: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
           TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
+          TG_USE_MEDIA_GROUP: '1'
+          TG_MAX_INFLIGHT_PER_BOT: '4'
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
           CRAWLER_CHAPTER_WORKERS: '16'
-          CRAWLER_IMAGE_WORKERS: '24'
+          CRAWLER_IMAGE_WORKERS: '48'
+          CRAWLER_SCAN_WORKERS: '12'
+          CRAWLER_REQUEST_DELAY: '0.02'
+          CRAWLER_GH_IMAGE_BACKUP: '0'
+          CRAWLER_PERIODIC_BACKUP_MINS: '30'
+          CRAWLER_CONTINUOUS: '1'
           CRAWLER_MAX_PENDING_PER_COMIC: ${{ needs.prepare.outputs.max_pending_per_comic }}
-          CRAWLER_MAX_RUNTIME_SECONDS: '9600'
+          CRAWLER_MAX_RUNTIME_SECONDS: '20400'
           BACKUP_MERGE_REMOTE: '1'
         run: |
           python scripts/crawler/unified_crawl.py \
@@ -166,10 +191,50 @@ jobs:
             --max-comics ${{ needs.prepare.outputs.max_comics }} \
             --max-chapters ${{ needs.prepare.outputs.max_chapters }}
 
-      - name: Hợp nhất & đồng bộ Edge Backup an toàn
+      - name: Lưu artifact shard DB để hợp nhất cuối phiên
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-db-${{ matrix.shard }}
+          path: comic.db
+          retention-days: 1
+
+  finalize:
+    needs: shard-runner
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'requirements.txt'
+
+      - name: Cài đặt Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Tải toàn bộ shard DB artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-db-*
+          path: shard-dbs
+
+      - name: Khôi phục base comic.db & Hợp nhất tất cả Shards vào Edge Backup
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           BACKUP_MERGE_REMOTE: '1'
-        run: python scripts/backup_d1_and_sqlite.py --source sqlite --merge-remote --best-effort
+        run: |
+          python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
+          shopt -s nullglob
+          DBS=(shard-dbs/*/comic.db)
+          if [ ${#DBS[@]} -gt 0 ]; then
+            python scripts/backup_d1_and_sqlite.py --source sqlite --merge-dbs "${DBS[@]}" --merge-remote --best-effort
+          else
+            python scripts/backup_d1_and_sqlite.py --source sqlite --merge-remote --best-effort
+          fi

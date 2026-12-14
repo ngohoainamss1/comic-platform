@@ -61,11 +61,14 @@ def run_daily_report():
         )
 
         if TG_BOT_TOKEN and TG_ADMIN_ID:
-            with httpx.Client(timeout=15.0) as client:
-                client.post(
-                    f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendMessage",
-                    json={"chat_id": TG_ADMIN_ID, "text": report, "parse_mode": "HTML"},
-                )
+            from scripts.pipeline.uploader import parse_bot_tokens
+            tokens = parse_bot_tokens(TG_BOT_TOKEN)
+            if tokens:
+                with httpx.Client(timeout=15.0) as client:
+                    client.post(
+                        f"https://api.telegram.org/bot{tokens[0]}/sendMessage",
+                        json={"chat_id": TG_ADMIN_ID, "text": report, "parse_mode": "HTML"},
+                    )
     finally:
         db.close()
 

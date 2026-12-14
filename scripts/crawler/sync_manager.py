@@ -40,6 +40,7 @@ from scripts.pipeline.branding import apply_chapter_branding
 from scripts.pipeline.watermark_cleaner import clean_chapter_images
 from scripts.pipeline.compressor import compress_to_avif
 from scripts.pipeline.uploader import (
+    parse_bot_tokens,
     upload_to_telegram,
     upload_to_github_backup,
     upload_batch_to_telegram,
@@ -81,11 +82,17 @@ SLICE_MAX_HEIGHT = int(os.getenv("SLICE_MAX_HEIGHT", "4200"))
 STRIP_SOURCE_WATERMARKS = os.getenv("STRIP_SOURCE_WATERMARKS", "1").strip() != "0"
 BRAND_ENABLE_BANNERS = os.getenv("BRAND_ENABLE_BANNERS", "1").strip() != "0"
 CLEAN_INPAGE_WATERMARKS = os.getenv("CLEAN_INPAGE_WATERMARKS", "0").strip() != "0"
+GH_IMAGE_BACKUP = os.getenv("CRAWLER_GH_IMAGE_BACKUP", "1").strip() != "0"
+REQUEST_DELAY_SECONDS = float(os.getenv("CRAWLER_REQUEST_DELAY", "0.02"))
+PERIODIC_BACKUP_MINS = int(os.getenv("CRAWLER_PERIODIC_BACKUP_MINS", "30"))
+CONTINUOUS_MODE = os.getenv("CRAWLER_CONTINUOUS", "0").strip() == "1"
 
 _DB_LOCK = threading.Lock()
-_TG_LOCK = threading.Lock()
 _STATE_LOCK = threading.Lock()
+_ADAPTER_LOCK = threading.Lock()
+_ADAPTER_CACHE: dict[str, StandardHtmlRssAdapter] = {}
 _TLS = threading.local()
+_DOWNLOAD_POOL = ThreadPoolExecutor(max_workers=max(16, IMAGE_WORKERS))
 
 
 class ImageNotFoundError(RuntimeError):
@@ -604,14 +611,18 @@ def heal_stale_failed_jobs(db_state: dict, force_all: bool = False) -> int:
 
 
 def send_admin_telegram(message: str):
-    if not TG_BOT_TOKEN or not TG_ADMIN_ID:
+    tokens = parse_bot_tokens(TG_BOT_TOKEN)
+    if not tokens or not TG_ADMIN_ID:
         return
-    try:
-        url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendMessage"
-        with httpx.Client(timeout=15.0) as client:
-            client.post(url, json={"chat_id": TG_ADMIN_ID, "text": message, "parse_mode": "HTML"})
-    except Exception as e:
-        print(f"[Cảnh báo] Không gửi được thông báo Telegram: {e}")
+    for tok in tokens:
+        try:
+            url = f"https://api.telegram.org/bot{tok}/sendMessage"
+            with httpx.Client(timeout=15.0) as client:
+                res = client.post(url, json={"chat_id": TG_ADMIN_ID, "text": message, "parse_mode": "HTML"})
+                if res.status_code == 200:
+                    return
+        except Exception as e:
+            print(f"[Cảnh báo] Không gửi được thông báo Telegram: {e}")
 
 
 def _split_image_candidates(packed_url: str) -> tuple[list[str], list[str]]:
@@ -747,6 +758,16 @@ def normalize_vn_slug(title: str) -> str:
     return slugify(title.replace("Đ", "D").replace("đ", "d"))
 
 
+def _get_cached_adapter(origin: str, feed_url: str = "") -> StandardHtmlRssAdapter:
+    key = origin.rstrip("/")
+    with _ADAPTER_LOCK:
+        ad = _ADAPTER_CACHE.get(key)
+        if ad is None:
+            ad = StandardHtmlRssAdapter(key, feed_url or key, delay_seconds=REQUEST_DELAY_SECONDS)
+            _ADAPTER_CACHE[key] = ad
+        return ad
+
+
 def _upload_cover(detail, slug: str, page_url: str) -> tuple[str, str]:
     if not detail.cover_url:
         return "", ""
@@ -756,7 +777,7 @@ def _upload_cover(detail, slug: str, page_url: str) -> tuple[str, str]:
         download_image(detail.cover_url, raw_cover, referer=page_url)
         compress_to_avif(raw_cover, avif_cover, max_width=720, quality=80, effort=AVIF_EFFORT)
         tg_id = upload_to_telegram(avif_cover, TG_BOT_TOKEN, TG_CHANNEL_ID, caption=f"Cover: {detail.title}")
-        gh_path = upload_to_github_backup(avif_cover, f"covers/{slug}.avif", GH_BACKUP_REPO, GH_TOKEN)
+        gh_path = upload_to_github_backup(avif_cover, f"covers/{slug}.avif", GH_BACKUP_REPO, GH_TOKEN) if GH_IMAGE_BACKUP else ""
         return tg_id, gh_path
     except Exception as e:
         print(f"[Lỗi ảnh bìa] {detail.title}: {e}")
@@ -964,7 +985,8 @@ def _process_job(
     stop_event: threading.Event,
     run_t0: float,
 ):
-    if stop_event.is_set() or (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS:
+    stop_buffer = min(300.0, MAX_RUNTIME_SECONDS * 0.15)
+    if stop_event.is_set() or (time.monotonic() - run_t0) >= max(30.0, MAX_RUNTIME_SECONDS - stop_buffer):
         stop_event.set()
         return
 
@@ -984,7 +1006,7 @@ def _process_job(
     keep_work_dir = False
 
     try:
-        adapter = StandardHtmlRssAdapter(chap_origin, chap_origin, delay_seconds=0.15)
+        adapter = _get_cached_adapter(chap_origin, chap_origin)
         img_urls = adapter.fetch_chapter_images(chap_url, referer_url=single_comic_url or chap_origin)
         breaker.record_success(chap_origin)
         if not img_urls:
@@ -999,12 +1021,11 @@ def _process_job(
                 comic_cache[comic_slug] = cached
         comic_id, comic_title = cached
 
-        with ThreadPoolExecutor(max_workers=IMAGE_WORKERS) as pool:
-            futures = [
-                pool.submit(_download_raw_task, idx, url, chap_url, raw_dir)
-                for idx, url in enumerate(img_urls)
-            ]
-            dl_results = [fut.result() for fut in futures]
+        dl_futures = [
+            _DOWNLOAD_POOL.submit(_download_raw_task, idx, url, chap_url, raw_dir)
+            for idx, url in enumerate(img_urls)
+        ]
+        dl_results = [fut.result() for fut in dl_futures]
 
         dl_results.sort(key=lambda r: r[0])
         valid_raw_items: list[tuple[str, str]] = []
@@ -1055,17 +1076,14 @@ def _process_job(
             (page["path"], f"{comic_title} - Ch.{chap_num:g} - P.{idx + 1}")
             for idx, page in enumerate(prepared_pages)
         ]
-        with _TG_LOCK:
-            tg_file_ids = upload_batch_to_telegram(tg_items, TG_BOT_TOKEN, TG_CHANNEL_ID, chunk_size=10)
-            if len(tg_items) > 10:
-                time.sleep(0.35)
+        tg_file_ids = upload_batch_to_telegram(tg_items, TG_BOT_TOKEN, TG_CHANNEL_ID, chunk_size=10)
 
         if len(tg_file_ids) != len(prepared_pages) or any(not fid for fid in tg_file_ids):
             raise RuntimeError(
                 f"Upload Telegram thiếu file_id ({len(tg_file_ids)}/{len(prepared_pages)})."
             )
 
-        has_gh = bool(GH_BACKUP_REPO and GH_TOKEN)
+        has_gh = bool(GH_IMAGE_BACKUP and GH_BACKUP_REPO and GH_TOKEN)
         pages_compact = [
             [
                 tg_file_ids[idx],
@@ -1199,13 +1217,7 @@ def run_sync(
             adapters[origin] = StandardHtmlRssAdapter(origin, feed_url, delay_seconds=0.15)
         return adapters[origin]
 
-    def scan_comic_url(src_id: int, base_url: str, feed_url: str, comic_url: str, watchlist_id: int | None = None):
-        if breaker.is_open(comic_url):
-            print(f"[Bỏ qua - Circuit Open] {comic_url}")
-            return
-        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.6:
-            return
-
+    def _parse_comic_url_target(comic_url: str) -> tuple[str, str, float | None]:
         specific_chap_url = ""
         specific_chap_num = None
         target_scan_url = comic_url
@@ -1221,12 +1233,45 @@ def run_sync(
             if len(parts) > 1 and any(k in parts[-1].lower() for k in ("chap", "chuong", "chapter", "oneshot")):
                 parent_path = "/".join(parts[:-1])
                 target_scan_url = f"{parsed_u.scheme}://{parsed_u.netloc}{parent_path}"
+        return target_scan_url, specific_chap_url, specific_chap_num
 
+    def _prefetch_comic_detail(base_url: str, feed_url: str, comic_url: str):
+        if breaker.is_open(comic_url):
+            return None, "circuit_open"
+        target_scan_url, _, _ = _parse_comic_url_target(comic_url)
         adapter = get_adapter(base_url, feed_url)
         try:
-            print(f"[Đang quét] {target_scan_url} (gốc: {comic_url})")
             detail = adapter.fetch_comic_metadata(target_scan_url)
             breaker.record_success(target_scan_url)
+            return detail, None
+        except SourceBlockedError as b_err:
+            tripped = breaker.record_block(comic_url, str(b_err))
+            if tripped:
+                print(f"[CIRCUIT BREAKER] Ngắt nguồn {urlparse(comic_url).netloc}: {b_err}")
+            return None, b_err
+        except Exception as e:
+            return None, e
+
+    def scan_comic_url(src_id: int, base_url: str, feed_url: str, comic_url: str, watchlist_id: int | None = None, prefetched_detail=None, prefetch_err=None):
+        if breaker.is_open(comic_url):
+            print(f"[Bỏ qua - Circuit Open] {comic_url}")
+            return
+        if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.6:
+            return
+
+        target_scan_url, specific_chap_url, specific_chap_num = _parse_comic_url_target(comic_url)
+        adapter = get_adapter(base_url, feed_url)
+        try:
+            if prefetch_err is not None:
+                if prefetch_err == "circuit_open":
+                    return
+                raise prefetch_err
+            if prefetched_detail is not None:
+                detail = prefetched_detail
+            else:
+                print(f"[Đang quét] {target_scan_url} (gốc: {comic_url})")
+                detail = adapter.fetch_comic_metadata(target_scan_url)
+                breaker.record_success(target_scan_url)
 
             if not detail.chapters:
                 print(f"[Cảnh báo] Không tìm thấy danh sách chương tại {target_scan_url} (Title: {detail.title})")
@@ -1449,11 +1494,24 @@ def run_sync(
 
                     if targets:
                         if oldest_first:
-                            # Important: sequential scan preserves source chronology in sync_jobs.created_at.
-                            # The dedicated queue workflow then uses this as deterministic old-first priority.
-                            print("[Catalog Discovery] Đang xếp hàng theo thứ tự truyện cũ → mới...")
-                            for comic_url in targets:
-                                scan_comic_url(src_id, base_url, feed_url, comic_url)
+                            # Fetch metadata concurrently across SCAN_WORKERS, then enqueue sequentially to preserve deterministic oldest-first order
+                            print(f"[Catalog Discovery] Đang tải song song metadata {len(targets)} truyện ({SCAN_WORKERS} luồng) và xếp hàng cũ → mới...")
+                            with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pre_pool:
+                                prefetched = list(
+                                    pre_pool.map(
+                                        lambda u: _prefetch_comic_detail(base_url, feed_url, u),
+                                        targets,
+                                    )
+                                )
+                            for comic_url, (det, err) in zip(targets, prefetched):
+                                scan_comic_url(
+                                    src_id,
+                                    base_url,
+                                    feed_url,
+                                    comic_url,
+                                    prefetched_detail=det,
+                                    prefetch_err=err,
+                                )
                         else:
                             with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as cat_pool:
                                 cat_futs = [
@@ -1520,6 +1578,7 @@ def run_sync(
                 GROUP BY j.comic_slug
                 {having_clause}
                 ORDER BY
+                    CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC,
                     MIN(j.created_at) ASC,
                     MIN(j.id) ASC
                 """,
@@ -1590,9 +1649,12 @@ def run_sync(
                     if os.path.basename(wdir).startswith("job_") and os.path.exists(wdir):
                         shutil.rmtree(wdir, ignore_errors=True)
 
+        stop_buffer = min(300.0, MAX_RUNTIME_SECONDS * 0.15)
+        stop_deadline = run_t0 + max(30.0, MAX_RUNTIME_SECONDS - stop_buffer)
+        last_periodic_backup_t = time.monotonic() + (shard_id * 17 % 90)
         batch_round = 0
         while not stop_event.is_set():
-            if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
+            if time.monotonic() >= stop_deadline:
                 stop_event.set()
                 break
             jobs_res = _fetch_next_jobs_batch()
@@ -1602,13 +1664,49 @@ def run_sync(
                     return
                 break
             if not jobs_res.rows:
-                if batch_round == 0:
-                    print("[Hoàn tất] Không còn chương nào đang chờ xử lý.")
-                break
+                healed_mid = heal_stale_failed_jobs(db_state, force_all=False)
+                if healed_mid > 0:
+                    print(f"[Continuous Heal] Đã hồi sinh {healed_mid} chương lỗi để thử lại.")
+                    jobs_res = _fetch_next_jobs_batch()
+                if not jobs_res or not jobs_res.rows:
+                    if CONTINUOUS_MODE and (stop_deadline - time.monotonic()) > 180.0 and mode == "process-jobs":
+                        # Quét thêm danh mục nguồn (mỗi shard tự lọc phần thuộc shard mình) để chạy liên tục 6h không nghỉ
+                        try:
+                            sources = db_exec(db_state, "SELECT id, name, base_url, feed_url FROM sync_sources WHERE is_active = 1").rows
+                            discovered_any = False
+                            for src in sources:
+                                src_id, _, base_url, feed_url = int(src[0]), str(src[1]), str(src[2]), str(src[3])
+                                if breaker.is_open(base_url):
+                                    continue
+                                adapter = get_adapter(base_url, feed_url)
+                                cursor_key = f"crawler_oldest_page_source_{src_id}"
+                                cursor_row = db_exec(db_state, "SELECT value FROM site_settings WHERE key = ? LIMIT 1", [cursor_key]).rows
+                                start_page = max(1, int(cursor_row[0][0] or 1)) if cursor_row else 1
+                                targets = [
+                                    i.url
+                                    for i in adapter.fetch_catalog_pages(max_pages=2, oldest_first=True, start_page=start_page + (shard_id - 1) * 2)
+                                ]
+                                if targets:
+                                    with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pre_pool:
+                                        prefetched = list(pre_pool.map(lambda u: _prefetch_comic_detail(base_url, feed_url, u), targets))
+                                    for comic_url, (det, err) in zip(targets, prefetched):
+                                        if det and det.title:
+                                            c_slug = normalize_vn_slug(det.title)
+                                            if total_shards <= 1 or (zlib.crc32(c_slug.encode("utf-8")) % total_shards) == (shard_id - 1):
+                                                scan_comic_url(src_id, base_url, feed_url, comic_url, prefetched_detail=det, prefetch_err=err)
+                                                discovered_any = True
+                            if discovered_any:
+                                jobs_res = _fetch_next_jobs_batch()
+                        except Exception as cont_err:
+                            print(f"[Continuous Discovery Cảnh báo] {cont_err}")
+                    if not jobs_res or not jobs_res.rows:
+                        if batch_round == 0:
+                            print("[Hoàn tất] Không còn chương nào đang chờ xử lý.")
+                        break
 
             batch_round += 1
             print(
-                f"[Đợt {batch_round} | Tăng tốc {CHAPTER_WORKERS}x{IMAGE_WORKERS} | Trang {SLICE_TARGET_HEIGHT}px] "
+                f"[Đợt {batch_round} | Tăng tốc {CHAPTER_WORKERS}x{IMAGE_WORKERS} | Bots={len(parse_bot_tokens(TG_BOT_TOKEN))} | Trang {SLICE_TARGET_HEIGHT}px] "
                 f"Bắt đầu xử lý {len(jobs_res.rows)} chương..."
             )
             with ThreadPoolExecutor(max_workers=CHAPTER_WORKERS) as chapter_pool:
@@ -1630,10 +1728,10 @@ def run_sync(
                 for fut in futs:
                     fut.result()
 
-            if len(pending_gh_files) >= 120:
+            if GH_IMAGE_BACKUP and len(pending_gh_files) >= 120:
                 _flush_github_backup()
 
-            # Nếu bộ truyện hiện tại đã cào xong hết chap pending, đẩy snapshot lên GitHub Edge Store ngay (0 D1 quota)
+            # Nếu bộ truyện hiện tại đã cào xong hết chap pending, đẩy snapshot lên GitHub Edge Store theo chu kỳ an toàn
             cur_slug = str(jobs_res.rows[0][2])
             rem_for_comic = db_exec(
                 db_state,
@@ -1641,9 +1739,14 @@ def run_sync(
                 [cur_slug],
             ).rows
             if not rem_for_comic or int(rem_for_comic[0][0]) == 0:
-                _flush_github_backup()
-                should_live_publish = (total_shards <= 1) or (batch_round % 5 == 0)
+                if GH_IMAGE_BACKUP:
+                    _flush_github_backup()
+                now_m = time.monotonic()
+                should_live_publish = (total_shards <= 1) or (
+                    PERIODIC_BACKUP_MINS > 0 and (now_m - last_periodic_backup_t) >= (PERIODIC_BACKUP_MINS * 60)
+                )
                 if GH_BACKUP_REPO and GH_TOKEN and should_live_publish:
+                    last_periodic_backup_t = now_m
                     try:
                         import subprocess
                         edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
@@ -1669,8 +1772,7 @@ def run_sync(
                     except Exception as live_err:
                         print(f"[Cảnh báo D1 Sync] {live_err}")
 
-            # Nếu không còn đủ tối thiểu 45s hoặc không phải vòng liên tục thì thoát an toàn
-            if (time.monotonic() - run_t0) >= MAX_RUNTIME_SECONDS * 0.85:
+            if time.monotonic() >= stop_deadline:
                 stop_event.set()
                 break
             # Nếu toàn bộ nguồn đang bị Circuit Breaker ngắt hết, dừng vòng lặp tránh spin

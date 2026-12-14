@@ -39,6 +39,56 @@ async function fetchFromTelegram(fileId: string, botToken: string): Promise<Resp
   }
 }
 
+function getTelegramTokens(env: Env): string[] {
+  const raw: string[] = [];
+  if (env.TG_BOT_TOKEN) raw.push(env.TG_BOT_TOKEN);
+  if (env.TG_BOT_TOKENS) raw.push(env.TG_BOT_TOKENS);
+  const envRec = env as unknown as Record<string, unknown>;
+  const extraKeys = Object.keys(envRec)
+    .filter((k) => /^TG_BOT_TOKEN_\d+$/i.test(k))
+    .sort((a, b) => Number(a.split('_').pop()) - Number(b.split('_').pop()));
+  for (const k of extraKeys) {
+    const v = String(envRec[k] || '').trim();
+    if (v) raw.push(v);
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const chunk of raw) {
+    for (const part of chunk.split(/[\s,;]+/)) {
+      const tok = part.trim();
+      if (tok && !seen.has(tok)) {
+        seen.add(tok);
+        out.push(tok);
+      }
+    }
+  }
+  return out;
+}
+
+async function fetchFromTelegramMultiBot(fileId: string, tokens: string[]): Promise<Response | null> {
+  if (tokens.length === 0) return null;
+  if (tokens.length === 1) return await fetchFromTelegram(fileId, tokens[0]);
+
+  // Try in parallel batches of 6 so any bot's file_id resolves in 1 RTT without hitting CF subrequest limits
+  const batchSize = 6;
+  for (let i = 0; i < tokens.length; i += batchSize) {
+    const batch = tokens.slice(i, i + batchSize);
+    try {
+      const winner = await Promise.any(
+        batch.map(async (tok) => {
+          const res = await fetchFromTelegram(fileId, tok);
+          if (!res) throw new Error('miss');
+          return res;
+        })
+      );
+      if (winner) return winner;
+    } catch {
+      // All tokens in this batch missed; continue to next batch if any
+    }
+  }
+  return null;
+}
+
 async function fetchFromGithubBackup(
   ghPath: string,
   ghRepo: string,
@@ -107,8 +157,9 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
   let upstreamRes: Response | null = null;
   let sourceHeader = '';
 
-  if (c.env.TG_BOT_TOKEN) {
-    upstreamRes = await fetchFromTelegram(fileId, c.env.TG_BOT_TOKEN);
+  const tgTokens = getTelegramTokens(c.env);
+  if (tgTokens.length > 0) {
+    upstreamRes = await fetchFromTelegramMultiBot(fileId, tgTokens);
     if (upstreamRes) {
       sourceHeader = 'telegram';
     }

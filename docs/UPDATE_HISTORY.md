@@ -15,6 +15,7 @@
 - Thêm script `sync_db_to_d1_admin.py` để đồng bộ SQLite sang Cloudflare D1.
 - Sửa lỗi `UNIQUE constraint failed: comics.id` bằng cách sử dụng `INSERT OR REPLACE INTO comics`, giúp trang quản trị Admin hiển thị đầy đủ thống kê, danh sách truyện và chương mà không gặp lỗi HTTP 500.
 
-### 5. Tiến trình Cào chương Tự động & Quản lý Task Nền (Tháng 12, 2026)
-- Hoàn thành cào thành công thêm các chương mới (tổng số chapters đạt 61+), tự động cập nhật Edge Catalog và đồng bộ dữ liệu quản trị D1 thành công.
-- Đảm bảo tuân thủ quy tắc strict project scope (`project/comic-platform` only) và duy trì ghi chép đầy đủ trong mọi tác vụ.
+### 6. Nâng cấp Crawl Queue Siêu Tốc 6 Tiếng & Pool Đa Bot Telegram (Tháng 12, 2026)
+- **Đa Bot Telegram Mở rộng vô hạn (`uploader.py` & `imageProxy.ts`)**: Hỗ trợ đồng thời 4 bot (và mở rộng không giới hạn qua `TG_BOT_TOKEN`, `TG_BOT_TOKENS`, `TG_BOT_TOKEN_1..N`). Bỏ global `_TG_LOCK`, chuyển sang `_TelegramBotPool` cách ly cooldown HTTP 429 theo từng bot kết hợp `sendMediaGroup` (gom tối đa 10 trang/request) và `fetchFromTelegramMultiBot` trên Cloudflare Worker.
+- **Chạy liên tục 6 Tiếng (`crawl-queue.yml` & `sync_manager.py`)**: 20 shards song song (`timeout-minutes: 360`, `CRAWLER_MAX_RUNTIME_SECONDS: 20400`), chế độ `CRAWLER_CONTINUOUS=1` tự hồi sinh job lỗi và quét thêm truyện khi hết hàng đợi, cùng job `finalize` hợp nhất toàn bộ shard DB an toàn không xung đột Git.
+- **Tối ưu Pipeline & Discovery**: Song song hóa `oldest_first` discovery, dùng chung `_DOWNLOAD_POOL` (48 luồng) và cache `StandardHtmlRssAdapter` theo origin.
