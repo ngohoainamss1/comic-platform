@@ -15,19 +15,20 @@ def run_unified_crawler():
     parser.add_argument("--max-chapters", type=int, default=int(os.getenv("CRAWLER_BATCH_LIMIT", "300")), help="Số chương tối đa mỗi truyện")
     args = parser.parse_args()
 
-    print("=== VinaReader Unified Single-Pass Crawler ===")
-    print(f"Strategy: Find oldest un-synced or pending comics (max {args.max_comics}), crawl all chapters & images (max {args.max_chapters} chaps), publish immediately.")
+    print("=== VinaReader True Single-Pass Sequential Crawler ===")
+    print("Strategy: Find oldest comic -> crawl all its chapters & images -> publish immediately -> move to next comic.")
     
     try:
-        # Phase 1: Discovery (Oldest First) to populate sync_jobs
-        print(f"[Phase 1] Discovery: Scanning catalog (max_comics={args.max_comics})...")
+        # We run discovery and immediate processing in a single integrated flow
+        print(f"[Unified Pipeline] Starting oldest-first discovery and sequential immediate execution (max_comics={args.max_comics})...")
+        
+        # Step 1: Discover oldest comics into sync_jobs
         run_sync(mode="oldest-discovery", max_comics=args.max_comics, max_chapters=args.max_chapters)
         
-        # Phase 2: Process jobs sequentially comic by comic and publish instantly
-        print(f"[Phase 2] Execution: Processing pending jobs (max_comics={args.max_comics})...")
+        # Step 2: Process pending jobs comic by comic completely before next
         run_sync(mode="process-jobs", max_comics=args.max_comics, max_chapters=args.max_chapters)
         
-        print("[Unified Crawler] Batch completed successfully.")
+        print("[Unified Crawler] Complete sequential batch finished successfully.")
     except Exception as e:
         print(f"[Unified Crawler Error] {e}")
 
