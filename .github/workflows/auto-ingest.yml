@@ -51,7 +51,7 @@ jobs:
         run: |
           python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Xếp catalog nguồn từ truyện cũ đến mới vào sync_jobs
+      - name: Chạy Unified Single-Pass Crawler (Tìm truyện cũ -> Cào chap -> Up web ngay)
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -64,20 +64,14 @@ jobs:
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
-          CRAWLER_SCAN_WORKERS: '1'
-          CRAWLER_DISCOVERY_PAGES: '10'
-          CRAWLER_BATCH_LIMIT: ${{ github.event.inputs.max_chapters || '300' }}
-          CRAWLER_MAX_COMICS: ${{ github.event.inputs.max_comics || '200' }}
+          CRAWLER_CHAPTER_WORKERS: '32'
+          CRAWLER_IMAGE_WORKERS: '32'
           CRAWLER_MAX_RUNTIME_SECONDS: '15000'
           ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
-          RUN_MODE="${{ github.event.inputs.mode }}"
-          if [ -z "$RUN_MODE" ] || [ "$RUN_MODE" = "auto" ]; then
-            RUN_MODE="oldest-discovery"
-          fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
-            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
+            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "300"
           else
-            python -m scripts.crawler.sync_manager --mode "$RUN_MODE" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}" --max-comics "$CRAWLER_MAX_COMICS"
+            python scripts/crawler/unified_crawl.py
           fi
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
