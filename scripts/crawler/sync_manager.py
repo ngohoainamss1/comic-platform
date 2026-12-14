@@ -1499,7 +1499,7 @@ def run_sync(
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            # Lấy danh sách toàn bộ các bộ pending, bỏ qua các bộ có > 20 chapter, sắp xếp cũ trước
+            # Lấy danh sách toàn bộ các bộ pending, phân phối theo shard_id và total_shards bằng hash deterministic
             all_pending_comics = db_exec(
                 db_state,
                 f"""
@@ -1522,16 +1522,12 @@ def run_sync(
             if not all_pending_comics:
                 return _LocalResult([], None, 0)
 
-            # Phân phối shard nếu total_shards > 1 bằng hash deterministic của slug (tránh lệch index khi state thay đổi)
-            sharded_slugs = []
+            # Lọc đúng bộ thuộc shard này và chưa cào trong phiên
+            chosen_slug = ""
             for row in all_pending_comics:
                 slug = str(row[0])
-                if total_shards <= 1 or (abs(hash(slug)) % total_shards) == (shard_id - 1):
-                    sharded_slugs.append(slug)
-
-            # Lọc các slug chưa cào trong phiên và thuộc shard này
-            chosen_slug = ""
-            for slug in sharded_slugs:
+                if total_shards > 1 and (abs(hash(slug)) % total_shards) != (shard_id - 1):
+                    continue
                 with _STATE_LOCK:
                     if slug not in processed_comics_set:
                         processed_comics_set.add(slug)
