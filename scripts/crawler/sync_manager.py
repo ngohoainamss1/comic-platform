@@ -1522,11 +1522,11 @@ def run_sync(
             if not all_pending_comics:
                 return _LocalResult([], None, 0)
 
-            # Phân phối shard nếu total_shards > 1
+            # Phân phối shard nếu total_shards > 1 bằng hash deterministic của slug (tránh lệch index khi state thay đổi)
             sharded_slugs = []
-            for idx, row in enumerate(all_pending_comics):
+            for row in all_pending_comics:
                 slug = str(row[0])
-                if total_shards <= 1 or (idx % total_shards) == (shard_id - 1):
+                if total_shards <= 1 or (abs(hash(slug)) % total_shards) == (shard_id - 1):
                     sharded_slugs.append(slug)
 
             # Lọc các slug chưa cào trong phiên và thuộc shard này
