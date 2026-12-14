@@ -26,6 +26,9 @@ concurrency:
   group: vinareader-crawl-queue-matrix-ultra-6h
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -38,6 +41,8 @@ jobs:
       max_pending_per_comic: ${{ steps.calc.outputs.max_pending_per_comic }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
 
       - name: Tính toán cấu hình Matrix Shards (Ultra-Parallel)
         id: calc
@@ -124,6 +129,8 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
 
       - uses: actions/setup-python@v5
         with:
@@ -208,6 +215,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_TOKEN }}
 
       - uses: actions/setup-python@v5
         with:
