@@ -70,8 +70,8 @@ jobs:
           ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
-            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "300"
+            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
           else
-            python scripts/crawler/unified_crawl.py
+            python scripts/crawler/unified_crawl.py --max-comics "${{ github.event.inputs.max_comics || '200' }}" --max-chapters "${{ github.event.inputs.max_chapters || '300' }}"
           fi
           python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
