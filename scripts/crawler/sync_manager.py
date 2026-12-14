@@ -1652,6 +1652,7 @@ def run_sync(
         stop_buffer = min(300.0, MAX_RUNTIME_SECONDS * 0.15)
         stop_deadline = run_t0 + max(30.0, MAX_RUNTIME_SECONDS - stop_buffer)
         last_periodic_backup_t = time.monotonic() + (shard_id * 17 % 90)
+        cont_page_offset: dict[int, int] = defaultdict(int)
         batch_round = 0
         while not stop_event.is_set():
             if time.monotonic() >= stop_deadline:
@@ -1682,9 +1683,11 @@ def run_sync(
                                 cursor_key = f"crawler_oldest_page_source_{src_id}"
                                 cursor_row = db_exec(db_state, "SELECT value FROM site_settings WHERE key = ? LIMIT 1", [cursor_key]).rows
                                 start_page = max(1, int(cursor_row[0][0] or 1)) if cursor_row else 1
+                                scan_start = start_page + (shard_id - 1) * 2 + cont_page_offset[src_id]
+                                cont_page_offset[src_id] += max(2, total_shards * 2)
                                 targets = [
                                     i.url
-                                    for i in adapter.fetch_catalog_pages(max_pages=2, oldest_first=True, start_page=start_page + (shard_id - 1) * 2)
+                                    for i in adapter.fetch_catalog_pages(max_pages=2, oldest_first=True, start_page=scan_start)
                                 ]
                                 if targets:
                                     with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as pre_pool:

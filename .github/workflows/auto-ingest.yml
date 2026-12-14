@@ -10,9 +10,9 @@ on:
         required: false
         default: ''
       mode:
-        description: 'Chế độ discovery: oldest-discovery (mặc định) quét nguồn từ truyện cũ đến mới'
+        description: 'Chế độ chạy: full (mặc định), discovery-only, hoặc process-only'
         required: false
-        default: 'oldest-discovery'
+        default: 'full'
       max_chapters:
         description: 'Số chương tối đa mỗi truyện/đợt'
         required: false
@@ -39,10 +39,11 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'requirements.txt'
 
-      - name: Cài đặt Python dependencies (có cache)
+      - name: Cài đặt Python dependencies & libvips
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          sudo apt-get update && sudo apt-get install -y libvips-dev
 
       - name: Khôi phục trạng thái comic.db từ GitHub Backup
         env:
@@ -51,27 +52,56 @@ jobs:
         run: |
           python scripts/backup_d1_and_sqlite.py --restore-sqlite --best-effort
 
-      - name: Chạy Unified Single-Pass Crawler (Tìm truyện cũ -> Cào chap -> Up web ngay)
+      - name: Chạy Unified Single-Pass Crawler (Multi-Bot 6H Continuous)
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           TURSO_DATABASE_URL: 'file:comic.db'
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKENS: ${{ secrets.TG_BOT_TOKENS }}
+          TG_BOT_TOKEN_2: ${{ secrets.TG_BOT_TOKEN_2 }}
+          TG_BOT_TOKEN_3: ${{ secrets.TG_BOT_TOKEN_3 }}
+          TG_BOT_TOKEN_4: ${{ secrets.TG_BOT_TOKEN_4 }}
+          TG_BOT_TOKEN_5: ${{ secrets.TG_BOT_TOKEN_5 }}
+          TG_BOT_TOKEN_6: ${{ secrets.TG_BOT_TOKEN_6 }}
+          TG_BOT_TOKEN_7: ${{ secrets.TG_BOT_TOKEN_7 }}
+          TG_BOT_TOKEN_8: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_STORAGE_CHANNEL_ID: ${{ secrets.TG_STORAGE_CHANNEL_ID }}
           TG_ADMIN_CHAT_ID: ${{ secrets.TG_ADMIN_CHAT_ID }}
+          TG_USE_MEDIA_GROUP: '1'
+          TG_MAX_INFLIGHT_PER_BOT: '4'
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
           CRAWLER_COOKIE: ${{ secrets.CRAWLER_COOKIE }}
           CRAWLER_PROXY: ${{ secrets.CRAWLER_PROXY }}
           CRAWLER_MIRROR_DOMAINS: ${{ vars.CRAWLER_MIRROR_DOMAINS }}
-          CRAWLER_CHAPTER_WORKERS: '32'
-          CRAWLER_IMAGE_WORKERS: '32'
-          CRAWLER_MAX_RUNTIME_SECONDS: '15000'
+          CRAWLER_CHAPTER_WORKERS: '16'
+          CRAWLER_IMAGE_WORKERS: '48'
+          CRAWLER_SCAN_WORKERS: '16'
+          CRAWLER_REQUEST_DELAY: '0.02'
+          SLICE_TARGET_HEIGHT: ${{ vars.SLICE_TARGET_HEIGHT || '3600' }}
+          SLICE_MAX_HEIGHT: ${{ vars.SLICE_MAX_HEIGHT || '4200' }}
+          CRAWLER_GH_IMAGE_BACKUP: '0'
+          CRAWLER_PERIODIC_BACKUP_MINS: '30'
+          CRAWLER_CONTINUOUS: '1'
+          CRAWLER_MAX_RUNTIME_SECONDS: '20400'
+          BACKUP_MERGE_REMOTE: '1'
           ALLOW_EMPTY_EDGE_SNAPSHOT: '1'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.comic_url }}" ]; then
-            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${CRAWLER_BATCH_LIMIT:-300}"
+            python -m scripts.crawler.sync_manager --comic-url "${{ github.event.inputs.comic_url }}" --max-chapters "${{ github.event.inputs.max_chapters || '300' }}"
           else
-            python scripts/crawler/unified_crawl.py --max-comics "${{ github.event.inputs.max_comics || '200' }}" --max-chapters "${{ github.event.inputs.max_chapters || '300' }}"
+            RUN_MODE="${{ github.event.inputs.mode || 'full' }}"
+            if [ "$RUN_MODE" != "full" ] && [ "$RUN_MODE" != "discovery-only" ] && [ "$RUN_MODE" != "process-only" ]; then
+              RUN_MODE="full"
+            fi
+            python scripts/crawler/unified_crawl.py --mode "$RUN_MODE" --max-comics "${{ github.event.inputs.max_comics || '200' }}" --max-chapters "${{ github.event.inputs.max_chapters || '300' }}"
           fi
-          python scripts/backup_d1_and_sqlite.py --source sqlite --best-effort
+
+      - name: Hợp nhất & đồng bộ Edge Backup an toàn (chống ghi đè shard)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_BACKUP_REPO: ${{ secrets.GH_BACKUP_REPO }}
+          BACKUP_MERGE_REMOTE: '1'
+        run: python scripts/backup_d1_and_sqlite.py --source sqlite --merge-remote --best-effort
