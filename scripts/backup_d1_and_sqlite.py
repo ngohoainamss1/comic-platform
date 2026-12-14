@@ -655,6 +655,14 @@ def download_snapshot_from_github() -> dict:
 def restore_to_sqlite(snapshot: dict, db_path: str):
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS site_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
         chapter_cols = {row[1] for row in conn.execute("PRAGMA table_info(chapters)").fetchall()}
         if "pages_json" not in chapter_cols:
             conn.execute("ALTER TABLE chapters ADD COLUMN pages_json TEXT DEFAULT '[]'")
