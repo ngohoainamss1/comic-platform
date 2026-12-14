@@ -1499,7 +1499,7 @@ def run_sync(
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            # Lấy danh sách toàn bộ các bộ pending, sắp xếp theo ưu tiên (<=10 chap trước, cũ trước)
+            # Lấy danh sách toàn bộ các bộ pending, bỏ qua các bộ có > 20 chapter, sắp xếp cũ trước
             all_pending_comics = db_exec(
                 db_state,
                 f"""
@@ -1512,9 +1512,8 @@ def run_sync(
                   AND j.retry_count < 3
                   {filter_clause}
                 GROUP BY j.comic_slug
+                HAVING COUNT(*) <= 20
                 ORDER BY
-                    CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC,
-                    COUNT(*) ASC,
                     MIN(j.created_at) ASC,
                     MIN(j.id) ASC
                 """,
