@@ -572,33 +572,36 @@ def push_backup_to_github(data_files: dict[str, bytes], manifest_files: dict[str
             f"{len(deleted_paths)} removed stale files..."
         )
 
-        def _create_blob(item: tuple[str, bytes]) -> tuple[str, str]:
+        def _create_blob(item: tuple[str, bytes]) -> tuple[str, str] | None:
             p, raw = item
             b64 = base64.b64encode(raw).decode("utf-8")
             for attempt in range(1, 6):
                 try:
-                    time.sleep(0.05 * attempt)
+                    time.sleep(0.1 * attempt)
                     res = client.post(
                         f"{base_api}/git/blobs",
                         headers=headers,
                         json={"content": b64, "encoding": "base64"},
-                        timeout=30.0,
+                        timeout=45.0,
                     )
-                    if res.status_code in (403, 429):
-                        time.sleep(1.0 * attempt)
+                    if res.status_code in (403, 429, 502, 503, 504):
+                        time.sleep(1.5 * attempt)
                         continue
                     res.raise_for_status()
                     return p, res.json()["sha"]
                 except Exception as e:
                     if attempt == 5:
-                        raise
-                    time.sleep(0.5 * attempt)
-            raise RuntimeError(f"Failed to create blob for {p} after 5 attempts")
+                        print(f"[Cảnh báo Blob] Không thể tạo blob cho {p} sau 5 lần thử: {e}. Bỏ qua file này.")
+                        return None
+                    time.sleep(1.0 * attempt)
+            return None
 
         tree_entries = []
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for p, blob_sha in pool.map(_create_blob, files_to_upload.items()):
-                tree_entries.append({"path": p, "mode": "100644", "type": "blob", "sha": blob_sha})
+            for res_item in pool.map(_create_blob, files_to_upload.items()):
+                if res_item is not None:
+                    p, blob_sha = res_item
+                    tree_entries.append({"path": p, "mode": "100644", "type": "blob", "sha": blob_sha})
 
         for del_path in deleted_paths:
             tree_entries.append({"path": del_path, "mode": "100644", "type": "blob", "sha": None})
