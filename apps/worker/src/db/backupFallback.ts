@@ -70,7 +70,7 @@ const _MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
 const MEM_TTL_MS = 120_000;
 const MEM_MAX_ENTRIES = 150;
 // Bump this only when a destructive catalog reset must immediately invalidate all Edge snapshots.
-const EDGE_CATALOG_CACHE_VERSION = '2026-12-14-recovery-v5-exact-vinahentai-ui';
+const EDGE_CATALOG_CACHE_VERSION = '2026-12-16-fix-pagination-stable-v1';
 
 export function isEdgeCatalogEnabled(env: Env): boolean {
   return Boolean(env.GH_BACKUP_REPO && env.GH_TOKEN && env.CATALOG_SOURCE !== 'd1');
@@ -238,8 +238,11 @@ export async function fallbackGetComics(
   });
 
   const total = filtered.length;
-  const offset = (params.page - 1) * params.limit;
-  const slice = filtered.slice(offset, offset + params.limit);
+  const limit = Math.max(1, params.limit || 24);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.max(1, Math.min(params.page || 1, totalPages));
+  const offset = (page - 1) * limit;
+  const slice = filtered.slice(offset, offset + limit);
   const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
 
   const items = await Promise.all(
@@ -270,10 +273,10 @@ export async function fallbackGetComics(
   return {
     items,
     pagination: {
-      page: params.page,
-      limit: params.limit,
+      page,
+      limit,
       total,
-      totalPages: Math.ceil(total / params.limit),
+      totalPages,
     },
   };
 }
