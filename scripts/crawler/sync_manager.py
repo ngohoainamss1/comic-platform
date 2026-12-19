@@ -1392,29 +1392,78 @@ def run_sync(
             bf_rows = db_exec(
                 db_state,
                 """
-                SELECT w.comic_id, w.source_comic_url, s.base_url, s.feed_url, c.title
+                SELECT w.comic_id, w.source_comic_url, s.base_url, s.feed_url, c.title,
+                       c.author_id, c.translator_id, COALESCE(c.doujinshi, ''), COALESCE(c.characters, '')
                 FROM comic_watchlists w
                 JOIN sync_sources s ON w.source_id = s.id
                 JOIN comics c ON c.id = w.comic_id
                 WHERE NOT EXISTS (SELECT 1 FROM comic_genres cg WHERE cg.comic_id = w.comic_id)
-                LIMIT ?
+                   OR c.author_id IS NULL
+                   OR c.translator_id IS NULL
+                   OR COALESCE(c.doujinshi, '') = ''
+                   OR COALESCE(c.characters, '') = ''
+                ORDER BY c.id ASC
                 """,
-                [WATCHLIST_SCAN_LIMIT * 2],
             ).rows
-            print(f"[Backfill Genres] Tìm thấy {len(bf_rows)} bộ truyện chưa có thể loại...")
+            print(f"[Backfill Metadata] Tìm thấy {len(bf_rows)} bộ truyện thiếu thông tin (Tác giả / Dịch giả / Doujinshi / Nhân vật / Thể loại)...")
             updated_cnt = 0
-            for row in bf_rows:
+
+            def _fetch_bf(row):
                 cid, c_url, b_url, f_url, c_title = int(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4])
-                try:
-                    adapter = get_adapter(b_url, f_url)
-                    detail = adapter.fetch_comic_metadata(c_url)
-                    if detail.genres:
-                        sync_comic_genres(db_state, cid, detail.genres)
-                        updated_cnt += 1
-                        print(f"  [OK] {c_title}: {', '.join(detail.genres)}")
-                except Exception as bf_err:
-                    print(f"  [Lỗi] {c_title}: {bf_err}")
-            print(f"[Backfill Genres] Đã bổ sung thể loại cho {updated_cnt}/{len(bf_rows)} bộ truyện.")
+                adapter = get_adapter(b_url, f_url)
+                return row, adapter.fetch_comic_metadata(c_url)
+
+            with ThreadPoolExecutor(max_workers=16) as bf_pool:
+                futures = [bf_pool.submit(_fetch_bf, r) for r in bf_rows]
+                for fut in as_completed(futures):
+                    try:
+                        row, detail = fut.result()
+                        cid, c_title = int(row[0]), str(row[4])
+                        old_author_id, old_trans_id = row[5], row[6]
+                        old_douj, old_chars = str(row[7] or ""), str(row[8] or "")
+
+                        updates: list[str] = []
+                        params: list[Any] = []
+                        author_name = (getattr(detail, "author", "") or "").strip()
+                        trans_name = (getattr(detail, "translator", "") or "").strip()
+                        douj_val = (getattr(detail, "doujinshi", "") or "").strip()
+                        chars_val = (getattr(detail, "characters", "") or "").strip()
+
+                        if not old_author_id and author_name:
+                            aid = sync_author(db_state, author_name)
+                            if aid is not None:
+                                updates.append("author_id = ?")
+                                params.append(aid)
+                        if not old_trans_id and trans_name:
+                            tid = sync_translator(db_state, trans_name)
+                            if tid is not None:
+                                updates.append("translator_id = ?")
+                                params.append(tid)
+                            updates.append("translator = ?")
+                            params.append(trans_name)
+                        if not old_douj and douj_val:
+                            updates.append("doujinshi = ?")
+                            params.append(douj_val)
+                        if not old_chars and chars_val:
+                            updates.append("characters = ?")
+                            params.append(chars_val)
+
+                        changed = False
+                        if updates:
+                            params.append(cid)
+                            db_exec(db_state, f"UPDATE comics SET {', '.join(updates)} WHERE id = ?", params)
+                            changed = True
+                        if detail.genres:
+                            sync_comic_genres(db_state, cid, detail.genres)
+                            changed = True
+                        if changed:
+                            updated_cnt += 1
+                            print(f"  [OK] {c_title}")
+                    except Exception as bf_err:
+                        print(f"  [Lỗi] {bf_err}")
+            print(f"[Backfill Metadata] Đã bổ sung thông tin cho {updated_cnt}/{len(bf_rows)} bộ truyện.")
+            if updated_cnt > 0 and not defer_web_update:
+                publish_to_web()
             return
 
         if mode == "process-jobs":
