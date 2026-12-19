@@ -551,10 +551,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "CRAWLER_CHAPTER_WORKERS": os.getenv("CRAWLER_CHAPTER_WORKERS", "64"),
                 "CRAWLER_IMAGE_WORKERS": os.getenv("CRAWLER_IMAGE_WORKERS", "256"),
                 "CRAWLER_SCAN_WORKERS": os.getenv("CRAWLER_SCAN_WORKERS", "32"),
-                "CRAWLER_MAX_COMICS": os.getenv("CRAWLER_MAX_COMICS", "200"),
+                "CRAWLER_MAX_COMICS": os.getenv("CRAWLER_MAX_COMICS", "5000"),
                 "CRAWLER_SKIP_CHAPTER_COUNT": os.getenv("CRAWLER_SKIP_CHAPTER_COUNT", "0"),
-                "CRAWLER_DISCOVERY_PAGES": os.getenv("CRAWLER_DISCOVERY_PAGES", "10"),
-                "CRAWLER_BATCH_LIMIT": os.getenv("CRAWLER_BATCH_LIMIT", "500"),
+                "CRAWLER_DISCOVERY_PAGES": os.getenv("CRAWLER_DISCOVERY_PAGES", "50"),
+                "CRAWLER_BATCH_LIMIT": os.getenv("CRAWLER_BATCH_LIMIT", "5000"),
                 "CRAWLER_WATCHLIST_LIMIT": os.getenv("CRAWLER_WATCHLIST_LIMIT", "200"),
                 "AVIF_QUALITY": os.getenv("AVIF_QUALITY", "70"),
                 "AVIF_EFFORT": os.getenv("AVIF_EFFORT", "0"),
@@ -629,7 +629,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if action == 'start':
                 if _crawler_process is None or _crawler_process.poll() is not None:
                     _log_buffer += "[🚀] Đang khởi động Crawler hết công suất (cào xong mới đồng bộ Web)...\n"
-                    max_comics = os.getenv("CRAWLER_MAX_COMICS", "200")
+                    max_comics = os.getenv("CRAWLER_MAX_COMICS", "5000")
                     cmd = [sys.executable, "scripts/crawler/unified_crawl.py", "--max-comics", max_comics]
                     
                     def read_output():
