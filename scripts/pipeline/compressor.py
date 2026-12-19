@@ -1,7 +1,9 @@
 # scripts/pipeline/compressor.py
 import os
+import threading
 
 os.environ.setdefault("VIPS_CONCURRENCY", "1")
+_AVIF_SEMAPHORE = threading.BoundedSemaphore(max(1, int(os.getenv("CRAWLER_AVIF_WORKERS", "8"))))
 
 import pyvips
 try:
@@ -34,14 +36,15 @@ def save_vips_to_avif(
         img = img.colourspace("b-w")
 
     mem_img = img.copy_memory()
-    mem_img.heifsave(
-        output_avif_path,
-        Q=quality,
-        compression="av1",
-        effort=effort,
-        subsample_mode="off",
-        strip=True,
-    )
+    with _AVIF_SEMAPHORE:
+        mem_img.heifsave(
+            output_avif_path,
+            Q=quality,
+            compression="av1",
+            effort=effort,
+            subsample_mode="off",
+            strip=True,
+        )
 
     return {
         "path": output_avif_path,
