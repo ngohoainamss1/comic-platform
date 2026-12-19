@@ -1,0 +1,170 @@
+import os
+import json
+import sqlite3
+import shutil
+import subprocess
+from dotenv import load_dotenv
+
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
+
+DB_PATH = os.path.join(PROJECT_ROOT, "comic.db")
+BACKUP_REPO_DIR = os.path.join(PROJECT_ROOT, "..", "comic-backup-local")
+
+def export_and_push_full_backup():
+    print("[Full Backup Export] Đọc dữ liệu từ SQLite local...")
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    
+    genres = [dict(row) for row in conn.execute("SELECT id, slug, name, description, comic_count FROM genres ORDER BY name ASC").fetchall()]
+    
+    comics_raw = conn.execute("""
+        SELECT c.*, 
+               a.id AS author_obj_id, a.slug AS author_obj_slug, a.name AS author_obj_name,
+               t.id AS translator_obj_id, t.slug AS translator_obj_slug, t.name AS translator_obj_name
+        FROM comics c 
+        LEFT JOIN authors a ON c.author_id = a.id 
+        LEFT JOIN translators t ON c.translator_id = t.id 
+        WHERE COALESCE(c.is_hidden, 0) = 0 
+        ORDER BY c.updated_at DESC
+    """).fetchall()
+    
+    comic_genres_raw = conn.execute("SELECT cg.comic_id, g.slug FROM comic_genres cg JOIN genres g ON cg.genre_id = g.id").fetchall()
+    comic_genres_map = {}
+    for row in comic_genres_raw:
+        comic_genres_map.setdefault(row["comic_id"], []).append(row["slug"])
+    
+    chapters_raw = conn.execute("""
+        SELECT ch.id, ch.comic_id, ch.chapter_number, ch.title, ch.views, ch.pages_json, ch.created_at, c.slug AS comic_slug, c.title AS comic_title
+        FROM chapters ch 
+        JOIN comics c ON ch.comic_id = c.id
+        WHERE COALESCE(c.is_hidden, 0) = 0
+        ORDER BY ch.comic_id ASC, ch.chapter_number ASC
+    """).fetchall()
+    
+    chapters_map = {}
+    chapters_list = []
+    for row in chapters_raw:
+        ch_dict = dict(row)
+        ch_id = int(ch_dict["id"])
+        raw_pj = ch_dict.get("pages_json")
+        if not raw_pj or raw_pj == "[]":
+            pages = conn.execute(
+                "SELECT tg_file_id, gh_fallback_path, width, height, format FROM chapter_pages WHERE chapter_id = ? ORDER BY page_index ASC",
+                (ch_id,)
+            ).fetchall()
+            packed = [[str(p[0]), str(p[1] or ""), int(p[2] or 1080), int(p[3] or 1400), str(p[4] or "avif")] for p in pages]
+            ch_dict["pages_json"] = packed
+        else:
+            try:
+                ch_dict["pages_json"] = json.loads(raw_pj)
+            except:
+                ch_dict["pages_json"] = []
+        
+        chapters_map[ch_id] = ch_dict
+        chapters_list.append(ch_dict)
+
+    conn.close()
+
+    chapters_by_comic = {}
+    for ch in chapters_list:
+        cid = int(ch["comic_id"])
+        chapters_by_comic.setdefault(cid, []).append(ch)
+
+    catalog_comics = []
+    for row in comics_raw:
+        c = dict(row)
+        cid = int(c["id"])
+        c_chaps = sorted(chapters_by_comic.get(cid, []), key=lambda x: float(x.get("chapter_number") or 0), reverse=True)
+        latest_chaps = [{
+            "id": int(ch["id"]),
+            "chapter_number": float(ch["chapter_number"]) if float(ch["chapter_number"]) % 1 != 0 else int(float(ch["chapter_number"])),
+            "title": ch.get("title", ""),
+            "created_at": ch.get("created_at", "")
+        } for ch in c_chaps[:5]]
+        
+        all_chaps_summary = [{
+            "id": int(ch["id"]),
+            "chapter_number": float(ch["chapter_number"]) if float(ch["chapter_number"]) % 1 != 0 else int(float(ch["chapter_number"])),
+            "title": ch.get("title", ""),
+            "created_at": ch.get("created_at", "")
+        } for ch in c_chaps]
+
+        author_obj = None
+        if c.get("author_obj_id"):
+            author_obj = {
+                "id": int(c["author_obj_id"]),
+                "slug": c["author_obj_slug"],
+                "name": c["author_obj_name"]
+            }
+
+        translator_obj = None
+        if c.get("translator_obj_id"):
+            translator_obj = {
+                "id": int(c["translator_obj_id"]),
+                "slug": c["translator_obj_slug"],
+                "name": c["translator_obj_name"]
+            }
+
+        catalog_comics.append({
+            "id": cid,
+            "slug": c["slug"],
+            "title": c["title"],
+            "alt_titles": c.get("alt_titles", ""),
+            "description": c.get("description", ""),
+            "cover_file_id": c.get("cover_file_id", ""),
+            "cover_gh_path": c.get("cover_gh_path", ""),
+            "status": c.get("status", "ongoing"),
+            "is_featured": int(c.get("is_featured", 0)),
+            "views_day": int(c.get("views_day", 0)),
+            "views_week": int(c.get("views_week", 0)),
+            "views_month": int(c.get("views_month", 0)),
+            "views_total": int(c.get("views_total", 0)),
+            "likes_count": int(c.get("likes_count", 0)),
+            "rating_avg": float(c.get("rating_avg", 5.0)),
+            "rating_count": int(c.get("rating_count", 1)),
+            "updated_at": c.get("updated_at", ""),
+            "translator": c.get("translator", ""),
+            "doujinshi": c.get("doujinshi", ""),
+            "characters": c.get("characters", ""),
+            "author": author_obj,
+            "translator_obj": translator_obj,
+            "genre_slugs": comic_genres_map.get(cid, []),
+            "latest_chapter": latest_chaps[0]["chapter_number"] if latest_chaps else None,
+            "latest_chapter_id": latest_chaps[0]["id"] if latest_chaps else None,
+            "latest_chapters": latest_chaps,
+            "chapters": all_chaps_summary,
+        })
+
+    if os.path.exists(BACKUP_REPO_DIR):
+        try:
+            shutil.rmtree(BACKUP_REPO_DIR)
+        except Exception:
+            subprocess.run(["cmd.exe", "/c", "rmdir", "/s", "/q", BACKUP_REPO_DIR], check=False)
+
+    os.makedirs(BACKUP_REPO_DIR, exist_ok=True)
+    print("[Full Backup] Cloning repo ngohoainamss1/comic-backup...")
+    subprocess.run(["git", "clone", "https://github.com/ngohoainamss1/comic-backup.git", BACKUP_REPO_DIR], check=True)
+
+    db_backup_dir = os.path.join(BACKUP_REPO_DIR, "db-backup")
+    os.makedirs(db_backup_dir, exist_ok=True)
+
+    with open(os.path.join(db_backup_dir, "genres.json"), "w", encoding="utf-8") as f:
+        json.dump(genres, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(os.path.join(db_backup_dir, "comics.json"), "w", encoding="utf-8") as f:
+        json.dump(catalog_comics, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(os.path.join(db_backup_dir, "chapters.json"), "w", encoding="utf-8") as f:
+        json.dump(chapters_map, f, ensure_ascii=False, separators=(",", ":"))
+
+    print(f"[Full Backup] Đã ghi genres.json, comics.json ({len(catalog_comics)} bộ) và chapters.json ({len(chapters_map)} chương) vào {db_backup_dir}")
+
+    print("[Full Backup] Đang push lên repo backup...")
+    subprocess.run(["git", "add", "db-backup/genres.json", "db-backup/comics.json", "db-backup/chapters.json"], cwd=BACKUP_REPO_DIR, check=True)
+    subprocess.run(["git", "commit", "-m", "backup: full catalog with genres, authors and translators"], cwd=BACKUP_REPO_DIR, check=False)
+    subprocess.run(["git", "push", "origin", "HEAD:main", "--force"], cwd=BACKUP_REPO_DIR, check=True)
+    print("[Full Backup] 🎉 Đã push thành công lên comic-backup!")
+
+if __name__ == "__main__":
+    export_and_push_full_backup()

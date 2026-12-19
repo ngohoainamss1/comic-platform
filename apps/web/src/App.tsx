@@ -1709,9 +1709,40 @@ export function App() {
                   >
                     <ChevronLeft className="w-4 h-4" /> Trước
                   </button>
-                  <span className="px-4 py-2 rounded-lg bg-lav-500 text-white text-xs font-bold">
-                    {page} / {totalPages}
-                  </span>
+                                    <div className="relative group inline-block">
+                    <select
+                      value={page}
+                      onChange={(e) => {
+                        const nextP = Number(e.target.value);
+                        if (Number.isFinite(nextP)) {
+                          setPage(nextP);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                          navigateTo({
+                            view,
+                            q: activeQuery,
+                            sort,
+                            status: statusFilter,
+                            author: authorFilter,
+                            translator: translatorFilter,
+                            inc: incGenres,
+                            exc: excGenres,
+                            page: nextP,
+                            libraryTab,
+                          });
+                        }
+                      }}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
+                    >
+                      {Array.from({ length: totalPages }).map((_, i) => (
+                        <option key={i + 1} value={i + 1}>
+                          Trang {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="px-4 py-2 rounded-lg bg-lav-500 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer select-none">
+                      {page} / {totalPages} ▾
+                    </span>
+                  </div>
                   <button
                     disabled={page >= totalPages}
                     onClick={() => {

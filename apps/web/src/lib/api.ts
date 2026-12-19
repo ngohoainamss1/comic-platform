@@ -271,14 +271,25 @@ export function resolveAssetUrl(pathOrUrl: string): string {
   return `${API_BASE}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestJson<T>(path: string, init?: RequestInit, retries = 2): Promise<T> {
   const url = `${API_BASE}${path}`;
-  const res = await fetch(url, init);
-  const data = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; data?: T } & T;
-  if (!res.ok) {
-    throw new Error(data.message || `Lỗi máy chủ (${res.status})`);
+  let lastErr: any;
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const res = await fetch(url, init);
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; data?: T } & T;
+      if (!res.ok) {
+        throw new Error(data.message || `Lỗi máy chủ (${res.status})`);
+      }
+      return data;
+    } catch (err) {
+      lastErr = err;
+      if (i < retries) {
+        await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+      }
+    }
   }
-  return data;
+  throw lastErr;
 }
 
 export async function fetchPublicSettings(): Promise<PublicSettings> {

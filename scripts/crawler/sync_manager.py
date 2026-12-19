@@ -66,26 +66,28 @@ CRAWLER_COOKIE = os.getenv("CRAWLER_COOKIE", "").strip()
 CRAWLER_PROXY = os.getenv("CRAWLER_PROXY", "").strip()
 TEMP_DIR = os.path.join(tempfile.gettempdir(), "comic_ingest_work")
 
-CHAPTER_WORKERS = int(os.getenv("CRAWLER_CHAPTER_WORKERS", "8"))
-IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "10"))
-SCAN_WORKERS = int(os.getenv("CRAWLER_SCAN_WORKERS", "6"))
-DISCOVERY_PAGES = int(os.getenv("CRAWLER_DISCOVERY_PAGES", "3"))
-BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "80"))
-MAX_PENDING_PER_COMIC = int(os.getenv("CRAWLER_MAX_PENDING_PER_COMIC", "20"))
-WATCHLIST_SCAN_LIMIT = int(os.getenv("CRAWLER_WATCHLIST_LIMIT", "45"))
-MAX_RUNTIME_SECONDS = int(os.getenv("CRAWLER_MAX_RUNTIME_SECONDS", "1140"))
+CHAPTER_WORKERS = int(os.getenv("CRAWLER_CHAPTER_WORKERS", "64"))
+IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "128"))
+SCAN_WORKERS = int(os.getenv("CRAWLER_SCAN_WORKERS", "32"))
+DISCOVERY_PAGES = int(os.getenv("CRAWLER_DISCOVERY_PAGES", "30"))
+BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "1000"))
+MAX_COMICS_LIMIT = int(os.getenv("CRAWLER_MAX_COMICS", "500"))
+SKIP_CHAPTER_THRESHOLD = int(os.getenv("CRAWLER_SKIP_CHAPTER_COUNT", "0"))
+MAX_PENDING_PER_COMIC = int(os.getenv("CRAWLER_MAX_PENDING_PER_COMIC", "0"))
+WATCHLIST_SCAN_LIMIT = int(os.getenv("CRAWLER_WATCHLIST_LIMIT", "500"))
+MAX_RUNTIME_SECONDS = int(os.getenv("CRAWLER_MAX_RUNTIME_SECONDS", "86400"))
 AVIF_MAX_WIDTH = int(os.getenv("AVIF_MAX_WIDTH", "1440"))
-AVIF_QUALITY = int(os.getenv("AVIF_QUALITY", "80"))
-AVIF_EFFORT = int(os.getenv("AVIF_EFFORT", "1"))
+AVIF_QUALITY = int(os.getenv("AVIF_QUALITY", "68"))
+AVIF_EFFORT = int(os.getenv("AVIF_EFFORT", "0"))
 SLICE_TARGET_HEIGHT = int(os.getenv("SLICE_TARGET_HEIGHT", "3600"))
 SLICE_MAX_HEIGHT = int(os.getenv("SLICE_MAX_HEIGHT", "4200"))
 STRIP_SOURCE_WATERMARKS = os.getenv("STRIP_SOURCE_WATERMARKS", "1").strip() != "0"
 BRAND_ENABLE_BANNERS = os.getenv("BRAND_ENABLE_BANNERS", "1").strip() != "0"
 CLEAN_INPAGE_WATERMARKS = os.getenv("CLEAN_INPAGE_WATERMARKS", "0").strip() != "0"
-GH_IMAGE_BACKUP = os.getenv("CRAWLER_GH_IMAGE_BACKUP", "1").strip() != "0"
-REQUEST_DELAY_SECONDS = float(os.getenv("CRAWLER_REQUEST_DELAY", "0.02"))
-PERIODIC_BACKUP_MINS = int(os.getenv("CRAWLER_PERIODIC_BACKUP_MINS", "30"))
-CONTINUOUS_MODE = os.getenv("CRAWLER_CONTINUOUS", "0").strip() == "1"
+GH_IMAGE_BACKUP = os.getenv("CRAWLER_GH_IMAGE_BACKUP", "0").strip() != "0"
+REQUEST_DELAY_SECONDS = float(os.getenv("CRAWLER_REQUEST_DELAY", "0.0"))
+PERIODIC_BACKUP_MINS = int(os.getenv("CRAWLER_PERIODIC_BACKUP_MINS", "15"))
+CONTINUOUS_MODE = os.getenv("CRAWLER_CONTINUOUS", "1").strip() == "1"
 
 _DB_LOCK = threading.Lock()
 _STATE_LOCK = threading.Lock()
@@ -197,7 +199,10 @@ class LocalSqliteClient:
     def __init__(self, db_path: str):
         self.conn = sqlite3.connect(db_path, check_same_thread=False, timeout=30.0)
         self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.conn.execute("PRAGMA synchronous=OFF")
+        self.conn.execute("PRAGMA cache_size=-128000")
+        self.conn.execute("PRAGMA temp_store=MEMORY")
+        self.conn.execute("PRAGMA mmap_size=536870912")
 
     def execute(self, sql: str, params=None):
         cur = self.conn.cursor()
@@ -1102,8 +1107,8 @@ def _process_job(
 
         upsert_res = db_exec(
             db_state,
-            "INSERT INTO chapters (comic_id, chapter_number, title, pages_json) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(comic_id, chapter_number) DO UPDATE SET title = excluded.title, pages_json = excluded.pages_json RETURNING id",
+            "INSERT INTO chapters (comic_id, chapter_number, title, pages_json, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) "
+            "ON CONFLICT(comic_id, chapter_number) DO UPDATE SET title = excluded.title, pages_json = excluded.pages_json, created_at = CURRENT_TIMESTAMP RETURNING id",
             [comic_id, chap_num, chap_title, pages_json_str],
         )
         chapter_id = int(upsert_res.rows[0][0])
@@ -1190,7 +1195,7 @@ def run_sync(
     single_comic_url: str = "",
     mode: str = "auto",
     max_chapters: int = BATCH_LIMIT,
-    max_comics: int = 100,
+    max_comics: int = MAX_COMICS_LIMIT,
     shard_id: int = 1,
     total_shards: int = 1,
 ):
@@ -1206,6 +1211,8 @@ def run_sync(
     pending_gh_files: list[tuple[str, str]] = []
     adapters: dict[str, StandardHtmlRssAdapter] = {}
     watchlist_checked_count = 0
+    completed_chapters_count = 0
+    BACKUP_EVERY_N_CHAPTERS = int(os.getenv("BACKUP_EVERY_N_CHAPTERS", "200"))
     healed_count = 0
     processed_comics_set: set[str] = set()
 
@@ -1214,7 +1221,7 @@ def run_sync(
 
     def get_adapter(origin: str, feed_url: str) -> StandardHtmlRssAdapter:
         if origin not in adapters:
-            adapters[origin] = StandardHtmlRssAdapter(origin, feed_url, delay_seconds=0.15)
+            adapters[origin] = StandardHtmlRssAdapter(origin, feed_url, delay_seconds=0.0)
         return adapters[origin]
 
     def _parse_comic_url_target(comic_url: str) -> tuple[str, str, float | None]:
@@ -1744,11 +1751,14 @@ def run_sync(
             if not rem_for_comic or int(rem_for_comic[0][0]) == 0:
                 if GH_IMAGE_BACKUP:
                     _flush_github_backup()
-                now_m = time.monotonic()
-                should_live_publish = (total_shards <= 1) or (
-                    PERIODIC_BACKUP_MINS > 0 and (now_m - last_periodic_backup_t) >= (PERIODIC_BACKUP_MINS * 60)
-                )
-                if GH_BACKUP_REPO and GH_TOKEN and should_live_publish:
+                batch_new_chaps = sum(len(chaps) for chaps in published_by_comic.values())
+                completed_chapters_count += batch_new_chaps
+                should_live_publish = (completed_chapters_count >= BACKUP_EVERY_N_CHAPTERS)
+                if should_live_publish:
+                    completed_chapters_count = 0
+
+                if GH_BACKUP_REPO and GH_TOKEN and should_live_publish and os.getenv("ENABLE_LIVE_PUBLISH", "0").strip() == "1":
+                    now_m = time.monotonic()
                     last_periodic_backup_t = now_m
                     try:
                         import subprocess
@@ -1868,7 +1878,7 @@ if __name__ == "__main__":
         help="Chế độ chạy crawler",
     )
     parser.add_argument("--max-chapters", type=int, default=BATCH_LIMIT, help="Số chương tối đa xử lý trong 1 phiên")
-    parser.add_argument("--max-comics", type=int, default=100, help="Số lượng truyện tối đa cào trong 1 lần chạy")
+    parser.add_argument("--max-comics", type=int, default=MAX_COMICS_LIMIT, help="Số lượng truyện tối đa cào trong 1 lần chạy")
     parser.add_argument("--shard-id", type=int, default=int(os.getenv("CRAWLER_SHARD_ID", "1")), help="Shard ID hiện tại")
     parser.add_argument("--total-shards", type=int, default=int(os.getenv("CRAWLER_TOTAL_SHARDS", "1")), help="Tổng số shard song song")
     args = parser.parse_args()

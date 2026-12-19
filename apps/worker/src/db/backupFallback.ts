@@ -282,7 +282,27 @@ export async function fallbackGetComics(
 }
 
 export async function fallbackGetComicBySlug(env: Env, slug: string) {
-  const detail = await fetchBackupJson<BackupComicDetail>(env, `db-backup/comics/${slug}.json`);
+  let detail = await fetchBackupJson<BackupComicDetail>(env, `db-backup/comics/${slug}.json`).catch(() => null);
+  if (!detail) {
+    const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json').catch(() => null);
+    if (catalog) {
+      const found = catalog.find((c) => c.slug === slug);
+      if (found) {
+        detail = {
+          ...found,
+          alt_titles: found.alt_titles || '',
+          description: found.description || '',
+          rating_count: 1,
+          translator: '',
+          doujinshi: '',
+          characters: '',
+          likes_count: 0,
+          genres: [],
+          chapters: (found as any).chapters || found.latest_chapters || [],
+        };
+      }
+    }
+  }
   if (!detail) return null;
 
   const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
@@ -373,7 +393,35 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
 }
 
 export async function fallbackGetChapterPages(env: Env, chapterId: number) {
-  const ch = await fetchBackupJson<BackupChapterPages>(env, `db-backup/chapters/${chapterId}.json`);
+  let ch: BackupChapterPages | null = null;
+  const chaptersMap = await fetchBackupJson<Record<string, BackupChapterPages>>(env, 'db-backup/chapters.json').catch(() => null);
+  if (chaptersMap && chaptersMap[String(chapterId)]) {
+    ch = chaptersMap[String(chapterId)];
+  } else {
+    ch = await fetchBackupJson<BackupChapterPages>(env, `db-backup/chapters/${chapterId}.json`).catch(() => null);
+  }
+  if (!ch) {
+    const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json').catch(() => null);
+    if (catalog) {
+      for (const c of catalog) {
+        if (c.chapters) {
+          const foundCh = c.chapters.find((x: any) => Number(x.id) === chapterId);
+          if (foundCh) {
+            ch = {
+              id: foundCh.id,
+              comic_id: c.id,
+              comic_slug: c.slug,
+              comic_title: c.title,
+              chapter_number: foundCh.chapter_number,
+              title: foundCh.title || '',
+              pages_json: [],
+            };
+            break;
+          }
+        }
+      }
+    }
+  }
   if (!ch) return null;
 
   const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
@@ -387,10 +435,8 @@ export async function fallbackGetChapterPages(env: Env, chapterId: number) {
     }))
   );
 
-  const [comicDetail, catalog] = await Promise.all([
-    fetchBackupJson<BackupComicDetail>(env, `db-backup/comics/${ch.comic_slug}.json`),
-    fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json'),
-  ]);
+  const comicDetail = await fallbackGetComicBySlug(env, ch.comic_slug);
+  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
 
   const allChapters = [...(comicDetail?.chapters || [])]
     .sort((a, b) => a.chapter_number - b.chapter_number)

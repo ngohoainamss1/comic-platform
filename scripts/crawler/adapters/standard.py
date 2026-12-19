@@ -32,7 +32,7 @@ class SourceBlockedError(RuntimeError):
 
 
 class StandardHtmlRssAdapter(BaseSourceAdapter):
-    def __init__(self, base_url: str, feed_url: str, delay_seconds: float = 0.2):
+    def __init__(self, base_url: str, feed_url: str, delay_seconds: float = 0.0):
         super().__init__(base_url, feed_url)
         self.delay_seconds = delay_seconds
         self.cookie_header = os.getenv("CRAWLER_COOKIE", "").strip()

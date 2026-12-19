@@ -270,7 +270,7 @@ def _send_telegram_media_chunk(
 def _chunk_items_by_count_and_size(
     items: list[tuple[str, str]],
     max_items: int = 10,
-    max_bytes: int = 35 * 1024 * 1024,
+    max_bytes: int = 50 * 1024 * 1024,
 ) -> list[list[tuple[str, str]]]:
     chunks: list[list[tuple[str, str]]] = []
     cur: list[tuple[str, str]] = []
