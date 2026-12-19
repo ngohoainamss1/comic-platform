@@ -294,10 +294,10 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
           description: found.description || '',
           rating_count: 1,
           translator: '',
-          doujinshi: '',
-          characters: '',
+          doujinshi: found.doujinshi || '',
+          characters: found.characters || '',
           likes_count: 0,
-          genres: [],
+          genres: (found as any).genres || [],
           chapters: (found as any).chapters || found.latest_chapters || [],
         };
       }
