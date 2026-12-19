@@ -628,10 +628,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             global _crawler_process, _log_buffer
             if action == 'start':
                 if _crawler_process is None or _crawler_process.poll() is not None:
-                    _log_buffer += "[🚀] Đang khởi động Crawler hết công suất...\n"
+                    _log_buffer += "[🚀] Đang khởi động Crawler hết công suất (cào xong mới đồng bộ Web)...\n"
                     max_comics = os.getenv("CRAWLER_MAX_COMICS", "200")
                     cmd = [sys.executable, "scripts/crawler/unified_crawl.py", "--max-comics", max_comics]
-                    _crawler_process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=PROJECT_ROOT)
                     
                     def read_output():
                         global _log_buffer
@@ -642,6 +641,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     import threading
                     env = os.environ.copy()
                     env["PYTHONIOENCODING"] = "utf-8"
+                    env.setdefault("CRAWLER_DEFER_WEB_UPDATE", "1")
+                    env.setdefault("CRAWLER_DEFER_WEB_UPDATE", "1")
                     _crawler_process = subprocess.Popen(
                         cmd, 
                         stdout=subprocess.PIPE, 
@@ -670,6 +671,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     import threading
                     env = os.environ.copy()
                     env["PYTHONIOENCODING"] = "utf-8"
+                    env.setdefault("CRAWLER_DEFER_WEB_UPDATE", "1")
                     _crawler_process = subprocess.Popen(
                         cmd, 
                         stdout=subprocess.PIPE, 

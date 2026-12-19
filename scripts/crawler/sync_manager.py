@@ -67,7 +67,7 @@ CRAWLER_PROXY = os.getenv("CRAWLER_PROXY", "").strip()
 TEMP_DIR = os.path.join(tempfile.gettempdir(), "comic_ingest_work")
 
 CHAPTER_WORKERS = int(os.getenv("CRAWLER_CHAPTER_WORKERS", "64"))
-IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "128"))
+IMAGE_WORKERS = int(os.getenv("CRAWLER_IMAGE_WORKERS", "256"))
 SCAN_WORKERS = int(os.getenv("CRAWLER_SCAN_WORKERS", "32"))
 DISCOVERY_PAGES = int(os.getenv("CRAWLER_DISCOVERY_PAGES", "30"))
 BATCH_LIMIT = int(os.getenv("CRAWLER_BATCH_LIMIT", "1000"))
@@ -1191,6 +1191,34 @@ def is_chapter_url(url: str) -> bool:
     return any(k in low for k in ("/chap-", "/chuong-", "/chapter-", "/oneshot"))
 
 
+def publish_to_web(total_shards: int = 1):
+    """Đồng bộ dữ liệu đã cào lên Web (D1 hoặc GitHub Edge Catalog)."""
+    import subprocess
+    if (
+        os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
+        and os.getenv("CF_ACCOUNT_ID", "").strip()
+        and os.getenv("CF_API_TOKEN", "").strip()
+    ):
+        try:
+            sync_script = os.path.join(_PROJECT_ROOT, "scripts", "sync_sqlite_to_d1.py")
+            if os.path.exists(sync_script):
+                print("[D1 Delta-Sync] Đang đồng bộ thay đổi mới nhất lên Cloudflare D1...")
+                subprocess.run([sys.executable, sync_script], cwd=_PROJECT_ROOT, check=False)
+        except Exception as sync_err:
+            print(f"[Cảnh báo D1 Delta-Sync] {sync_err}")
+    elif GH_BACKUP_REPO and GH_TOKEN:
+        try:
+            edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
+            if os.path.exists(edge_script):
+                print("[GitHub Edge Publish] Đang cập nhật Edge Catalog JSON (0 D1 quota)...")
+                cmd = [sys.executable, edge_script, "--source", "sqlite", "--best-effort"]
+                if total_shards > 1:
+                    cmd.append("--merge-remote")
+                subprocess.run(cmd, cwd=_PROJECT_ROOT, check=False)
+        except Exception as edge_err:
+            print(f"[Cảnh báo GitHub Edge] {edge_err}")
+
+
 def run_sync(
     single_comic_url: str = "",
     mode: str = "auto",
@@ -1198,7 +1226,10 @@ def run_sync(
     max_comics: int = MAX_COMICS_LIMIT,
     shard_id: int = 1,
     total_shards: int = 1,
+    defer_web_update: bool | None = None,
 ):
+    if defer_web_update is None:
+        defer_web_update = os.getenv("CRAWLER_DEFER_WEB_UPDATE", "1").strip() == "1"
     run_t0 = time.monotonic()
     db_state = {"client": get_db()}
     breaker = HostCircuitBreaker(threshold=3)
@@ -1757,7 +1788,7 @@ def run_sync(
                 if should_live_publish:
                     completed_chapters_count = 0
 
-                if GH_BACKUP_REPO and GH_TOKEN and should_live_publish and os.getenv("ENABLE_LIVE_PUBLISH", "0").strip() == "1":
+                if not defer_web_update and GH_BACKUP_REPO and GH_TOKEN and should_live_publish and os.getenv("ENABLE_LIVE_PUBLISH", "0").strip() == "1":
                     now_m = time.monotonic()
                     last_periodic_backup_t = now_m
                     try:
@@ -1772,7 +1803,8 @@ def run_sync(
                     except Exception as live_err:
                         print(f"[Cảnh báo Live Publish] {live_err}")
                 if (
-                    os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
+                    not defer_web_update
+                    and os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
                     and os.getenv("CF_ACCOUNT_ID", "").strip()
                     and os.getenv("CF_API_TOKEN", "").strip()
                 ):
@@ -1840,31 +1872,15 @@ def run_sync(
         except Exception:
             pass
 
-        if (
-            os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
-            and os.getenv("CF_ACCOUNT_ID", "").strip()
-            and os.getenv("CF_API_TOKEN", "").strip()
-        ):
-            try:
-                import subprocess
-                sync_script = os.path.join(_PROJECT_ROOT, "scripts", "sync_sqlite_to_d1.py")
-                if os.path.exists(sync_script):
-                    print("[D1 Delta-Sync] Đang đồng bộ thay đổi mới nhất lên Cloudflare D1...")
-                    subprocess.run([sys.executable, sync_script], cwd=_PROJECT_ROOT, check=False)
-            except Exception as sync_err:
-                print(f"[Cảnh báo D1 Delta-Sync] {sync_err}")
-        elif GH_BACKUP_REPO and GH_TOKEN and (total_shards <= 1 or published_by_comic or new_comics_log or mode == "oldest-discovery"):
-            try:
-                import subprocess
-                edge_script = os.path.join(_PROJECT_ROOT, "scripts", "backup_d1_and_sqlite.py")
-                if os.path.exists(edge_script):
-                    print("[GitHub Edge Publish] Đang cập nhật Edge Catalog JSON (0 D1 quota)...")
-                    cmd = [sys.executable, edge_script, "--source", "sqlite", "--best-effort"]
-                    if total_shards > 1:
-                        cmd.append("--merge-remote")
-                    subprocess.run(cmd, cwd=_PROJECT_ROOT, check=False)
-            except Exception as edge_err:
-                print(f"[Cảnh báo GitHub Edge] {edge_err}")
+        if not defer_web_update:
+            if (
+                os.getenv("ENABLE_D1_SYNC", "0").strip() == "1"
+                and os.getenv("CF_ACCOUNT_ID", "").strip()
+                and os.getenv("CF_API_TOKEN", "").strip()
+            ):
+                publish_to_web(total_shards=total_shards)
+            elif GH_BACKUP_REPO and GH_TOKEN and (total_shards <= 1 or published_by_comic or new_comics_log or mode == "oldest-discovery"):
+                publish_to_web(total_shards=total_shards)
 
 
 if __name__ == "__main__":
