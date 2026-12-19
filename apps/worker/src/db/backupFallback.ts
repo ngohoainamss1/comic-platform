@@ -199,10 +199,10 @@ export async function fallbackGetComics(
     if (params.translatorSlug && c.translator_obj?.slug !== params.translatorSlug) {
       return false;
     }
-    if (charLower && !c.characters.toLowerCase().includes(charLower)) {
+    if (charLower && !c.characters.split(',').some((s) => s.trim().toLowerCase() === charLower)) {
       return false;
     }
-    if (doujLower && !c.doujinshi.toLowerCase().includes(doujLower)) {
+    if (doujLower && !c.doujinshi.split(',').some((s) => s.trim().toLowerCase() === doujLower)) {
       return false;
     }
     if (params.incSlugs.length > 0) {
@@ -312,13 +312,17 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
 
   let sameAuthorComics: Record<string, unknown>[] = [];
   let sameTranslatorComics: Record<string, unknown>[] = [];
+  let authorComicCount = detail.author ? 1 : 0;
+  let translatorComicCount = detail.translator_obj ? 1 : 0;
 
   if (detail.author || detail.translator_obj) {
     const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
     if (catalog) {
       if (detail.author) {
-        const rel = catalog
-          .filter((c) => c.id !== detail.id && c.author?.id === detail.author?.id)
+        const allAuthor = catalog.filter((c) => c.author?.id === detail.author?.id);
+        authorComicCount = allAuthor.length;
+        const rel = allAuthor
+          .filter((c) => c.id !== detail.id)
           .slice(0, 8);
         sameAuthorComics = await Promise.all(
           rel.map(async (c) => ({
@@ -341,8 +345,10 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
         );
       }
       if (detail.translator_obj) {
-        const rel = catalog
-          .filter((c) => c.id !== detail.id && c.translator_obj?.id === detail.translator_obj?.id)
+        const allTrans = catalog.filter((c) => c.translator_obj?.id === detail.translator_obj?.id);
+        translatorComicCount = allTrans.length;
+        const rel = allTrans
+          .filter((c) => c.id !== detail.id)
           .slice(0, 8);
         sameTranslatorComics = await Promise.all(
           rel.map(async (c) => ({
@@ -384,8 +390,10 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
     rating_count: Number(detail.rating_count || 1),
     updated_at: detail.updated_at,
     author: detail.author || null,
+    author_comic_count: authorComicCount,
     same_author_comics: sameAuthorComics,
     translator_obj: detail.translator_obj || null,
+    translator_comic_count: translatorComicCount,
     same_translator_comics: sameTranslatorComics,
     genres: detail.genres || [],
     chapters: detail.chapters || [],

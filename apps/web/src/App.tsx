@@ -2040,7 +2040,15 @@ export function App() {
                           <button
                             onClick={() => {
                               const authorSlug = selectedComic.author!.slug;
+                              setActiveQuery('');
+                              setSearchInput('');
                               setAuthorFilter(authorSlug);
+                              setTranslatorFilter('');
+                              setCharacterFilter('');
+                              setDoujinshiFilter('');
+                              setIncGenres([]);
+                              setExcGenres([]);
+                              setStatusFilter('all');
                               setPage(1);
                               navigateTo({ view: 'browse', author: authorSlug, page: 1 });
                             }}
@@ -2049,9 +2057,9 @@ export function App() {
                             <span className="flex min-w-0 items-center bg-black/30 group-hover:bg-black/50 px-3 text-xs sm:text-sm font-medium text-txt-primary">
                               {selectedComic.author.name}
                             </span>
-                            {selectedComic.same_author_comics && (
+                            {(selectedComic.author_comic_count !== undefined || selectedComic.same_author_comics) && (
                               <span className="flex items-center border-l border-white/15 bg-black/45 px-2.5 text-xs font-semibold text-txt-focus">
-                                {selectedComic.same_author_comics.length + 1}
+                                {selectedComic.author_comic_count ?? (selectedComic.same_author_comics!.length + 1)}
                               </span>
                             )}
                           </button>
@@ -2066,8 +2074,15 @@ export function App() {
                           <button
                             onClick={() => {
                               const transSlug = selectedComic.translator_obj!.slug;
-                              setTranslatorFilter(transSlug);
+                              setActiveQuery('');
+                              setSearchInput('');
                               setAuthorFilter('');
+                              setTranslatorFilter(transSlug);
+                              setCharacterFilter('');
+                              setDoujinshiFilter('');
+                              setIncGenres([]);
+                              setExcGenres([]);
+                              setStatusFilter('all');
                               setPage(1);
                               navigateTo({ view: 'browse', translator: transSlug, page: 1 });
                             }}
@@ -2076,9 +2091,9 @@ export function App() {
                             <span className="flex min-w-0 items-center bg-black/30 group-hover:bg-black/50 px-3 text-xs sm:text-sm font-medium text-txt-primary">
                               {selectedComic.translator_obj.name}
                             </span>
-                            {selectedComic.same_translator_comics && (
+                            {(selectedComic.translator_comic_count !== undefined || selectedComic.same_translator_comics) && (
                               <span className="flex items-center border-l border-white/15 bg-black/45 px-2.5 text-xs font-semibold text-txt-focus">
-                                {selectedComic.same_translator_comics.length + 1}
+                                {selectedComic.translator_comic_count ?? (selectedComic.same_translator_comics!.length + 1)}
                               </span>
                             )}
                           </button>
@@ -2095,10 +2110,16 @@ export function App() {
                           <div className="flex flex-wrap gap-2 justify-self-start">
                             <button
                               onClick={() => {
-                                setPage(1);
-                                setDoujinshiFilter(selectedComic.doujinshi!);
+                                setActiveQuery('');
+                                setSearchInput('');
                                 setAuthorFilter('');
+                                setTranslatorFilter('');
                                 setCharacterFilter('');
+                                setDoujinshiFilter(selectedComic.doujinshi!);
+                                setIncGenres([]);
+                                setExcGenres([]);
+                                setStatusFilter('all');
+                                setPage(1);
                                 navigateTo({ view: 'browse', doujinshi: selectedComic.doujinshi, page: 1 });
                               }}
                               className="inline-flex items-center rounded-md border border-white/20 bg-black/30 hover:border-lav-500 hover:bg-lav-500/20 px-2.5 py-1 text-xs font-medium text-[#EBD7FF]/95 transition cursor-pointer"
@@ -2120,10 +2141,16 @@ export function App() {
                                 <button
                                   key={charName}
                                   onClick={() => {
-                                    setPage(1);
-                                    setCharacterFilter(charName);
+                                    setActiveQuery('');
+                                    setSearchInput('');
                                     setAuthorFilter('');
+                                    setTranslatorFilter('');
+                                    setCharacterFilter(charName);
                                     setDoujinshiFilter('');
+                                    setIncGenres([]);
+                                    setExcGenres([]);
+                                    setStatusFilter('all');
+                                    setPage(1);
                                     navigateTo({ view: 'browse', character: charName, page: 1 });
                                   }}
                                   className="inline-flex items-center rounded-md border border-white/20 bg-black/30 hover:border-lav-500 hover:bg-lav-500/20 px-2.5 py-1 text-xs font-medium text-[#EBD7FF]/95 transition cursor-pointer"
@@ -2147,8 +2174,15 @@ export function App() {
                           <button
                             key={g.id}
                             onClick={() => {
+                              setActiveQuery('');
+                              setSearchInput('');
+                              setAuthorFilter('');
+                              setTranslatorFilter('');
+                              setCharacterFilter('');
+                              setDoujinshiFilter('');
                               setIncGenres([g.slug]);
                               setExcGenres([]);
+                              setStatusFilter('all');
                               setPage(1);
                               navigateTo({ view: 'browse', inc: [g.slug], page: 1 });
                             }}

@@ -97,7 +97,9 @@ export interface ComicDetail extends ComicSummary {
   characters?: string;
   likes_count?: number;
   author?: AuthorItem | null;
+  author_comic_count?: number;
   same_author_comics?: ComicSummary[];
+  translator_comic_count?: number;
   genres: GenreItem[];
   chapters: ChapterItem[];
 }

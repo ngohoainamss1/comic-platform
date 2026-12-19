@@ -204,12 +204,12 @@ apiRoutes.get('/comics', async (c) => {
       args.push(translatorSlug);
     }
     if (character) {
-      conditions.push("c.characters LIKE ? ESCAPE '\\'");
-      args.push(`%${escapeLike(character)}%`);
+      conditions.push("(',' || REPLACE(LOWER(COALESCE(c.characters, '')), ', ', ',') || ',') LIKE ? ESCAPE '\\'");
+      args.push(`%,${escapeLike(character.toLowerCase())},%`);
     }
     if (doujinshi) {
-      conditions.push("c.doujinshi LIKE ? ESCAPE '\\'");
-      args.push(`%${escapeLike(doujinshi)}%`);
+      conditions.push("(',' || REPLACE(LOWER(COALESCE(c.doujinshi, '')), ', ', ',') || ',') LIKE ? ESCAPE '\\'");
+      args.push(`%,${escapeLike(doujinshi.toLowerCase())},%`);
     }
     for (const slug of incSlugs) {
       conditions.push(
@@ -399,10 +399,11 @@ apiRoutes.get('/comics/:slug', async (c) => {
 
     let authorObj: { id: number; slug: string; name: string } | null = null;
     let sameAuthorComics: Record<string, unknown>[] = [];
+    let authorComicCount = 0;
     const authorId = comic.author_id !== null && comic.author_id !== undefined ? Number(comic.author_id) : null;
     if (authorId && Number.isFinite(authorId)) {
       try {
-        const [aRes, relRes] = await Promise.all([
+        const [aRes, relRes, cntRes] = await Promise.all([
           db.execute({ sql: 'SELECT id, slug, name FROM authors WHERE id = ? LIMIT 1', args: [authorId] }),
           db.execute({
             sql: `SELECT c.id, c.slug, c.title, c.cover_file_id, c.cover_gh_path, c.status,
@@ -413,7 +414,12 @@ apiRoutes.get('/comics/:slug', async (c) => {
                   ORDER BY c.updated_at DESC LIMIT 8`,
             args: [authorId, comicId],
           }),
+          db.execute({
+            sql: 'SELECT COUNT(*) AS cnt FROM comics WHERE author_id = ? AND COALESCE(is_hidden, 0) = 0',
+            args: [authorId],
+          }),
         ]);
+        authorComicCount = Number(cntRes.rows[0]?.cnt || 0);
         if (aRes.rows.length > 0) {
           authorObj = { id: Number(aRes.rows[0].id), slug: String(aRes.rows[0].slug), name: String(aRes.rows[0].name) };
         }
@@ -446,10 +452,11 @@ apiRoutes.get('/comics/:slug', async (c) => {
 
     let translatorObj: { id: number; slug: string; name: string } | null = null;
     let sameTranslatorComics: Record<string, unknown>[] = [];
+    let translatorComicCount = 0;
     const translatorId = comic.translator_id !== null && comic.translator_id !== undefined ? Number(comic.translator_id) : null;
     if (translatorId && Number.isFinite(translatorId)) {
       try {
-        const [tRes, trelRes] = await Promise.all([
+        const [tRes, trelRes, tcntRes] = await Promise.all([
           db.execute({ sql: 'SELECT id, slug, name FROM translators WHERE id = ? LIMIT 1', args: [translatorId] }),
           db.execute({
             sql: `SELECT c.id, c.slug, c.title, c.cover_file_id, c.cover_gh_path, c.status,
@@ -460,7 +467,12 @@ apiRoutes.get('/comics/:slug', async (c) => {
                   ORDER BY c.updated_at DESC LIMIT 8`,
             args: [translatorId, comicId],
           }),
+          db.execute({
+            sql: 'SELECT COUNT(*) AS cnt FROM comics WHERE translator_id = ? AND COALESCE(is_hidden, 0) = 0',
+            args: [translatorId],
+          }),
         ]);
+        translatorComicCount = Number(tcntRes.rows[0]?.cnt || 0);
         if (tRes.rows.length > 0) {
           translatorObj = { id: Number(tRes.rows[0].id), slug: String(tRes.rows[0].slug), name: String(tRes.rows[0].name) };
         }
@@ -511,8 +523,10 @@ apiRoutes.get('/comics/:slug', async (c) => {
         rating_count: Number(comic.rating_count || 1),
         updated_at: String(comic.updated_at),
         author: authorObj,
+        author_comic_count: authorComicCount,
         same_author_comics: sameAuthorComics,
         translator_obj: translatorObj,
+        translator_comic_count: translatorComicCount,
         same_translator_comics: sameTranslatorComics,
         genres: genresRes.rows,
         chapters: chaptersRes.rows,
