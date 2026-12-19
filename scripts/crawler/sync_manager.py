@@ -1616,7 +1616,6 @@ def run_sync(
                 GROUP BY j.comic_slug
                 {having_clause}
                 ORDER BY
-                    CASE WHEN COUNT(*) <= 10 THEN 0 ELSE 1 END ASC,
                     MIN(j.created_at) ASC,
                     MIN(j.id) ASC
                 """,
