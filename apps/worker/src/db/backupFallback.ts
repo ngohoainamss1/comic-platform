@@ -71,7 +71,7 @@ const _MEM_CACHE = new Map<string, { data: unknown; expiresAt: number }>();
 const MEM_TTL_MS = 120_000;
 const MEM_MAX_ENTRIES = 150;
 // Bump this only when a destructive catalog reset must immediately invalidate all Edge snapshots.
-const EDGE_CATALOG_CACHE_VERSION = '2026-12-16-fix-pagination-stable-v1';
+const EDGE_CATALOG_CACHE_VERSION = '2026-12-20-genres-v2';
 
 export function isEdgeCatalogEnabled(env: Env): boolean {
   return Boolean(env.GH_BACKUP_REPO && env.GH_TOKEN && env.CATALOG_SOURCE !== 'd1');
@@ -157,6 +157,24 @@ export async function fallbackGetSettings(env: Env): Promise<BackupSettingsPaylo
 
 export async function fallbackGetGenres(env: Env): Promise<BackupGenre[] | null> {
   return await fetchBackupJson<BackupGenre[]>(env, 'db-backup/genres.json');
+}
+
+async function mapGenreSlugsToGenres(env: Env, genreSlugs: string[]): Promise<Array<{ id: number; slug: string; name: string }>> {
+  if (!genreSlugs || genreSlugs.length === 0) return [];
+  const allGenres = await fallbackGetGenres(env).catch(() => null);
+  if (!allGenres) return [];
+  const map = new Map<string, BackupGenre>();
+  for (const g of allGenres) {
+    map.set(g.slug, g);
+  }
+  const result: Array<{ id: number; slug: string; name: string }> = [];
+  for (const slug of genreSlugs) {
+    const found = map.get(slug);
+    if (found) {
+      result.push({ id: found.id, slug: found.slug, name: found.name });
+    }
+  }
+  return result;
 }
 
 export async function fallbackGetComics(
@@ -298,7 +316,7 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
           doujinshi: found.doujinshi || '',
           characters: found.characters || '',
           likes_count: 0,
-          genres: (found as any).genres || [],
+          genres: (found as any).genres && (found as any).genres.length > 0 ? (found as any).genres : await mapGenreSlugsToGenres(env, found.genre_slugs),
           chapters: (found as any).chapters || found.latest_chapters || [],
         };
       }

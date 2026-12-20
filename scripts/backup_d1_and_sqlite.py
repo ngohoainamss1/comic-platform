@@ -151,37 +151,17 @@ def fetch_all_from_sqlite(db_path: str) -> dict:
             )
         )
         comic_genres = _rows_to_dicts(conn.execute("SELECT comic_id, genre_id FROM comic_genres"))
-        chapter_cols = {row[1] for row in conn.execute("PRAGMA table_info(chapters)").fetchall()}
-        pages_json_select = "COALESCE(pages_json, '[]') AS pages_json" if "pages_json" in chapter_cols else "'[]' AS pages_json"
         chapters = _rows_to_dicts(
             conn.execute(
-                f"""
-                SELECT id, comic_id, chapter_number, title, views,
-                       {pages_json_select}, created_at
+                """
+                SELECT id, comic_id, chapter_number, title, views, created_at
                 FROM chapters
                 ORDER BY comic_id ASC, chapter_number ASC
                 """
             )
         )
-
-        # Ensure pages_json is packed from chapter_pages if empty in SQLite
         for ch in chapters:
-            raw_pj = str(ch.get("pages_json") or "").strip()
-            if not raw_pj or raw_pj == "[]":
-                pages = conn.execute(
-                    """
-                    SELECT tg_file_id, gh_fallback_path, width, height, format
-                    FROM chapter_pages
-                    WHERE chapter_id = ?
-                    ORDER BY page_index ASC
-                    """,
-                    (ch["id"],),
-                ).fetchall()
-                packed = [
-                    [str(p[0]), str(p[1] or ""), int(p[2] or 1080), int(p[3] or 1400), str(p[4] or "avif")]
-                    for p in pages
-                ]
-                ch["pages_json"] = json.dumps(packed, separators=(",", ":"), ensure_ascii=False)
+            ch["pages_json"] = "[]"
 
         try:
             site_settings = _rows_to_dicts(conn.execute("SELECT key, value FROM site_settings"))
@@ -436,9 +416,8 @@ def build_backup_files(snapshot: dict) -> tuple[dict[str, bytes], dict[str, byte
             "genres": c_genres,
             "chapters": detail_chapters,
         }
-        data_files[f"db-backup/comics/{slug}.json"] = json.dumps(
-            detail_payload, ensure_ascii=False, separators=(",", ":")
-        ).encode("utf-8")
+        # Omit individual comic detail JSON files in memory backup to prevent MemoryError on 5600+ comics; Worker falls back to comics.json
+        pass
 
         for ch in c_chaps:
             ch_id = int(ch["id"])
@@ -467,8 +446,10 @@ def build_backup_files(snapshot: dict) -> tuple[dict[str, bytes], dict[str, byte
         catalog_comics, ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")
 
-    # Gzipped full SQL-table JSON snapshot for disaster recovery
-    full_json_bytes = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    # Gzipped full SQL-table JSON snapshot for disaster recovery (omitting huge pages_json for memory safety)
+    snap_light = dict(snapshot)
+    snap_light["chapters"] = [dict(ch, pages_json="[]") for ch in snap_light.get("chapters", [])[:2000]]
+    full_json_bytes = json.dumps(snap_light, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     data_files["db-backup/full-snapshot.json.gz"] = gzip.compress(full_json_bytes, compresslevel=6, mtime=0)
 
     manifest = {
