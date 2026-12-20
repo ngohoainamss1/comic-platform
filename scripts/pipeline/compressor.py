@@ -3,7 +3,7 @@ import os
 import threading
 
 os.environ.setdefault("VIPS_CONCURRENCY", "1")
-_AVIF_SEMAPHORE = threading.BoundedSemaphore(max(1, int(os.getenv("CRAWLER_AVIF_WORKERS", "2"))))
+_AVIF_SEMAPHORE = threading.BoundedSemaphore(max(1, int(os.getenv("CRAWLER_AVIF_WORKERS", "4"))))
 
 import pyvips
 try:

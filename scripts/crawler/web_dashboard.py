@@ -548,9 +548,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif parsed.path == '/api/settings':
             load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=True)
             settings = {
-                "CRAWLER_CHAPTER_WORKERS": os.getenv("CRAWLER_CHAPTER_WORKERS", "8"),
-                "CRAWLER_IMAGE_WORKERS": os.getenv("CRAWLER_IMAGE_WORKERS", "32"),
-                "CRAWLER_SCAN_WORKERS": os.getenv("CRAWLER_SCAN_WORKERS", "16"),
+                "CRAWLER_CHAPTER_WORKERS": os.getenv("CRAWLER_CHAPTER_WORKERS", "32"),
+                "CRAWLER_IMAGE_WORKERS": os.getenv("CRAWLER_IMAGE_WORKERS", "128"),
+                "CRAWLER_SCAN_WORKERS": os.getenv("CRAWLER_SCAN_WORKERS", "32"),
                 "CRAWLER_MAX_COMICS": os.getenv("CRAWLER_MAX_COMICS", "5000"),
                 "CRAWLER_SKIP_CHAPTER_COUNT": os.getenv("CRAWLER_SKIP_CHAPTER_COUNT", "0"),
                 "CRAWLER_DISCOVERY_PAGES": os.getenv("CRAWLER_DISCOVERY_PAGES", "50"),
