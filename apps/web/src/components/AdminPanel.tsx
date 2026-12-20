@@ -276,19 +276,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
           <div className="flex items-center gap-3">
             <button
               onClick={onExit}
-              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5 transition"
             >
               <ArrowLeft className="w-4 h-4" /> Về Web
             </button>
-            <h1 className="font-black text-base sm:text-lg text-white flex items-center gap-2">
-              <Shield className="w-5 h-5 text-rose-500" /> Trung tâm Quản trị
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-fuchsia-600 flex items-center justify-center shadow-lg shadow-rose-500/20">
+                <Shield className="w-4 h-4 text-white" />
+              </div>
+              <div>
+                <h1 className="font-bold text-sm sm:text-base text-white tracking-tight leading-none">
+                  Admin Control Center
+                </h1>
+                <p className="text-[11px] text-zinc-400 mt-0.5 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Đồng bộ thời gian thực
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={loadCurrentTab}
-              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5 transition"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Làm mới
             </button>
@@ -297,7 +308,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
                 setAdminToken('');
                 setAuthed(false);
               }}
-              className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-bold flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition"
             >
               <LogOut className="w-3.5 h-3.5" /> Đăng xuất
             </button>
@@ -305,15 +316,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
         </div>
 
         {/* Tab bar */}
-        <div className="max-w-7xl mx-auto mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="max-w-7xl mx-auto mt-3.5 flex items-center gap-1.5 overflow-x-auto pb-1">
           {navItems.map((n) => (
             <button
               key={n.id}
               onClick={() => setTab(n.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition border ${
                 tab === n.id
-                  ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
-                  : 'bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10'
+                  ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 text-white border-rose-400/30 shadow-lg shadow-rose-500/20'
+                  : 'bg-white/[0.03] border-white/5 text-zinc-400 hover:text-white hover:bg-white/[0.07]'
               }`}
             >
               {n.icon} {n.label}
@@ -338,17 +349,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit, onSettingsUpdate
         {/* TAB 1: DASHBOARD */}
         {tab === 'dashboard' && stats && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
-                { label: 'Tổng bộ truyện', val: stats.comics_total, sub: `${stats.comics_featured} ghim • ${stats.comics_hidden} ẩn` },
-                { label: 'Tổng chương / Trang', val: `${stats.chapters_total.toLocaleString()}`, sub: `${stats.pages_total.toLocaleString()} ảnh AVIF` },
-                { label: 'Lượt xem hôm nay', val: stats.views_day.toLocaleString(), sub: `Tổng: ${stats.views_total.toLocaleString()}` },
-                { label: 'Jobs / Báo lỗi', val: `${stats.jobs_failed} lỗi`, sub: `${stats.jobs_pending} chờ • ${stats.open_reports} báo lỗi` },
+                {
+                  label: 'Tổng bộ truyện',
+                  val: stats.comics_total.toLocaleString(),
+                  sub: `${stats.comics_featured} ghim • ${stats.comics_hidden} ẩn`,
+                  accent: 'from-rose-500/20 to-rose-500/5 border-rose-500/20 text-rose-400',
+                },
+                {
+                  label: 'Tổng chương / Trang',
+                  val: stats.chapters_total.toLocaleString(),
+                  sub: `${stats.pages_total.toLocaleString()} ảnh AVIF`,
+                  accent: 'from-indigo-500/20 to-indigo-500/5 border-indigo-500/20 text-indigo-400',
+                },
+                {
+                  label: 'Lượt xem hôm nay',
+                  val: stats.views_day.toLocaleString(),
+                  sub: `Tổng tích lũy: ${stats.views_total.toLocaleString()}`,
+                  accent: 'from-emerald-500/20 to-emerald-500/5 border-emerald-500/20 text-emerald-400',
+                },
+                {
+                  label: 'Jobs & Báo lỗi',
+                  val: `${stats.jobs_failed} lỗi`,
+                  sub: `${stats.jobs_pending} chờ • ${stats.open_reports} báo lỗi`,
+                  accent: 'from-amber-500/20 to-amber-500/5 border-amber-500/20 text-amber-400',
+                },
               ].map((card, i) => (
-                <div key={i} className="rounded-2xl bg-[#111118] border border-white/10 p-4 space-y-1">
-                  <p className="text-[11px] font-bold uppercase text-zinc-400">{card.label}</p>
-                  <p className="text-2xl font-black text-white">{card.val}</p>
-                  <p className="text-[11px] text-zinc-500">{card.sub}</p>
+                <div
+                  key={i}
+                  className="rounded-2xl bg-[#111118]/90 border border-white/10 hover:border-white/20 p-5 space-y-2 transition shadow-lg"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">{card.label}</p>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gradient-to-r border ${card.accent}`}>
+                      Live
+                    </span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-black text-white tracking-tight">{card.val}</p>
+                  <p className="text-xs text-zinc-400">{card.sub}</p>
                 </div>
               ))}
             </div>

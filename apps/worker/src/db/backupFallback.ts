@@ -27,6 +27,7 @@ export interface BackupCatalogComic {
   cover_gh_path: string;
   status: string;
   is_featured: number;
+  is_hidden?: number | boolean;
   views_day: number;
   views_week: number;
   views_month: number;
@@ -615,5 +616,118 @@ export async function fallbackGetLeaderboard(
     period,
     items: [],
     pagination: { page: 1, limit: 30, total: 0, totalPages: 1, startRank: 1 },
+  };
+}
+
+export async function fallbackGetAdminStats(env: Env) {
+  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  if (!catalog) return null;
+
+  let viewsDay = 0;
+  let viewsWeek = 0;
+  let viewsMonth = 0;
+  let viewsTotal = 0;
+  let hiddenCount = 0;
+  let featuredCount = 0;
+  let chaptersTotal = 0;
+
+  for (const c of catalog) {
+    viewsDay += Number(c.views_day || 0);
+    viewsWeek += Number(c.views_week || 0);
+    viewsMonth += Number(c.views_month || 0);
+    viewsTotal += Number(c.views_total || 0);
+    if (c.is_hidden) hiddenCount++;
+    if (c.is_featured) featuredCount++;
+    if (c.latest_chapter && Number.isFinite(Number(c.latest_chapter))) {
+      chaptersTotal += Math.max(0, Math.round(Number(c.latest_chapter)));
+    }
+  }
+
+  const recentComics = [...catalog]
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
+    .slice(0, 8)
+    .map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      views_day: Number(c.views_day || 0),
+      views_total: Number(c.views_total || 0),
+      updated_at: c.updated_at,
+    }));
+
+  return {
+    comics_total: catalog.length,
+    comics_hidden: hiddenCount,
+    comics_featured: featuredCount,
+    chapters_total: chaptersTotal,
+    pages_total: 0,
+    views_day: viewsDay,
+    views_week: viewsWeek,
+    views_month: viewsMonth,
+    views_total: viewsTotal,
+    jobs_pending: 0,
+    jobs_failed: 0,
+    jobs_published: catalog.length,
+    open_reports: 0,
+    active_watchlists: catalog.length,
+    sources_total: 1,
+    sources_active: 1,
+    recent_comics: recentComics,
+  };
+}
+
+export async function fallbackGetAdminComics(
+  env: Env,
+  params: { page: number; limit: number; q: string; filter: string }
+) {
+  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  if (!catalog) return null;
+
+  const qLower = params.q.trim().toLowerCase();
+  const filtered = catalog.filter((c) => {
+    if (params.filter === 'hidden' && !c.is_hidden) return false;
+    if (params.filter === 'featured' && !c.is_featured) return false;
+    if (params.filter === 'ongoing' && c.status !== 'ongoing') return false;
+    if (params.filter === 'completed' && c.status !== 'completed') return false;
+    if (qLower) {
+      const hit =
+        c.title.toLowerCase().includes(qLower) ||
+        c.slug.toLowerCase().includes(qLower) ||
+        (c.author?.name || '').toLowerCase().includes(qLower);
+      if (!hit) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / params.limit));
+  const offset = (params.page - 1) * params.limit;
+  const pageItems = filtered.slice(offset, offset + params.limit);
+  const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
+
+  const items = await Promise.all(
+    pageItems.map(async (c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      cover_url: c.cover_file_id
+        ? await signImageUrl(c.cover_file_id, env.HMAC_SECRET_KEY, ttl, c.cover_gh_path || '')
+        : '',
+      status: c.status,
+      is_hidden: c.is_hidden ? 1 : 0,
+      is_featured: c.is_featured ? 1 : 0,
+      views_day: Number(c.views_day || 0),
+      views_total: Number(c.views_total || 0),
+      rating_avg: Number(c.rating_avg || 5.0),
+      chapter_count: c.latest_chapter ? Math.max(1, Math.round(Number(c.latest_chapter))) : 0,
+      updated_at: c.updated_at,
+    }))
+  );
+
+  return {
+    items,
+    pagination: { page: params.page, limit: params.limit, total, totalPages },
   };
 }

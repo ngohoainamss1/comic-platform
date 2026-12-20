@@ -5,6 +5,7 @@ import { getDb } from '../db/client';
 import { ensureSchemaMigrated } from '../db/migrate';
 import { signAdminToken, signImageUrl } from '../utils/crypto';
 import { adminAuthMiddleware } from '../middleware/adminAuth';
+import { fallbackGetAdminStats, fallbackGetAdminComics, fallbackGetGenres } from '../db/backupFallback';
 
 export const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -52,6 +53,21 @@ adminRoutes.get('/stats', async (c) => {
     const cRow = comicsRes.rows[0] || {};
     const jRow = jobsRes.rows[0] || {};
     const sRow = sourcesRes.rows[0] || {};
+    const d1Total = Number(cRow.total || 0);
+    if (d1Total === 0) {
+      const fbStats = await fallbackGetAdminStats(c.env).catch(() => null);
+      if (fbStats) {
+        return c.json({
+          success: true,
+          data: {
+            ...fbStats,
+            jobs_pending: Number(jRow.pending || fbStats.jobs_pending),
+            jobs_failed: Number(jRow.failed || fbStats.jobs_failed),
+            open_reports: Number(reportsRes.rows[0]?.open_reports || fbStats.open_reports),
+          },
+        });
+      }
+    }
     return c.json({
       success: true,
       data: {
@@ -144,8 +160,22 @@ adminRoutes.get('/comics', async (c) => {
         };
       })
     );
+    if (total === 0) {
+      const fbComics = await fallbackGetAdminComics(c.env, { page, limit, q, filter }).catch(() => null);
+      if (fbComics) {
+        return c.json({ success: true, data: fbComics.items, pagination: fbComics.pagination });
+      }
+    }
     return c.json({ success: true, data: items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch {
+    const page = Math.max(1, parseInt(c.req.query('page') || '1', 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(c.req.query('limit') || '20', 10) || 20));
+    const q = (c.req.query('q') || '').trim();
+    const filter = c.req.query('filter') || 'all';
+    const fbComics = await fallbackGetAdminComics(c.env, { page, limit, q, filter }).catch(() => null);
+    if (fbComics) {
+      return c.json({ success: true, data: fbComics.items, pagination: fbComics.pagination });
+    }
     return c.json({ success: false, message: 'Không thể tải danh sách truyện.' }, 500);
   }
 });
@@ -325,8 +355,16 @@ adminRoutes.get('/genres', async (c) => {
       FROM genres g LEFT JOIN comic_genres cg ON cg.genre_id = g.id
       GROUP BY g.id ORDER BY g.name ASC
     `);
+    if (res.rows.length === 0) {
+      const fbGenres = await fallbackGetGenres(c.env).catch(() => null);
+      if (fbGenres && fbGenres.length > 0) {
+        return c.json({ success: true, data: fbGenres });
+      }
+    }
     return c.json({ success: true, data: res.rows });
   } catch {
+    const fbGenres = await fallbackGetGenres(c.env).catch(() => null);
+    if (fbGenres) return c.json({ success: true, data: fbGenres });
     return c.json({ success: false, message: 'Không thể tải danh sách thể loại.' }, 500);
   }
 });
