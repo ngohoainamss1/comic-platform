@@ -6,6 +6,7 @@ os.environ.setdefault("VIPS_CONCURRENCY", "1")
 import pyvips
 try:
     pyvips.cache_set_max(0)
+    pyvips.cache_set_max_mem(0)
 except Exception:
     pass
 
@@ -30,9 +31,14 @@ def find_safe_cut_row(
     if y_min >= y_max:
         return target_y, False
 
-    band = image.crop(0, y_min, image.width, y_max - y_min).copy_memory()
-    arr = band.numpy()
-    row_std = np.std(arr, axis=(1, 2)) if arr.ndim == 3 else np.std(arr, axis=1)
+    band = image.crop(0, y_min, image.width, y_max - y_min)
+    if band.bands > 1:
+        band = band.colourspace("b-w")
+    if band.width > 360:
+        band = band.resize(360.0 / float(band.width), vscale=1.0, kernel="nearest")
+    arr = band.copy_memory().numpy().astype(np.float32, copy=False)
+    row_std = np.std(arr, axis=1) if arr.ndim == 2 else np.std(arr, axis=(1, 2))
+    del band, arr
 
     is_quiet = row_std <= std_threshold
     best_center = None
@@ -106,7 +112,7 @@ def _load_normalized_image(input_path: str, max_width: int = 1440) -> pyvips.Ima
     elif img.bands > 3:
         img = img.extract_band(0, n=3)
     if img.width > max_width:
-        img = img.resize(max_width / float(img.width), kernel="lanczos3")
+        img = img.resize(max_width / float(img.width), kernel="linear")
     return img
 
 
@@ -134,20 +140,35 @@ def pack_and_compress_chapter_images(
     os.makedirs(output_dir, exist_ok=True)
     if not input_paths:
         return []
-    normalized_imgs = [_load_normalized_image(p, max_width=max_width) for p in input_paths]
-    packed_strips: list[pyvips.Image] = []
+
+    results: list[dict] = []
+    page_counter = 0
     buf: list[pyvips.Image] = []
     buf_width = 0
     buf_height = 0
 
-    def _flush_buffer():
-        nonlocal buf, buf_width, buf_height
+    def _flush_and_compress():
+        nonlocal buf, buf_width, buf_height, page_counter
         if not buf:
             return
-        packed_strips.append(buf[0] if len(buf) == 1 else pyvips.Image.arrayjoin(buf, across=1))
+        strip = buf[0] if len(buf) == 1 else pyvips.Image.arrayjoin(buf, across=1)
         buf, buf_width, buf_height = [], 0, 0
+        if strip.height <= max_height:
+            out_avif = os.path.join(output_dir, f"page_{page_counter:03d}.avif")
+            results.append(save_vips_to_avif(strip, out_avif, quality=quality, effort=effort))
+            page_counter += 1
+        else:
+            ranges = _compute_slice_ranges(strip.height, target_chunk_height=target_height, max_single_height=max_height, image=strip)
+            for y0, y1 in ranges:
+                piece = strip if (y0 == 0 and y1 == strip.height) else strip.crop(0, y0, strip.width, y1 - y0)
+                out_avif = os.path.join(output_dir, f"page_{page_counter:03d}.avif")
+                results.append(save_vips_to_avif(piece, out_avif, quality=quality, effort=effort))
+                del piece
+                page_counter += 1
+        del strip
 
-    for img in normalized_imgs:
+    for p in input_paths:
+        img = _load_normalized_image(p, max_width=max_width)
         if not buf:
             buf, buf_width, buf_height = [img], img.width, img.height
             continue
@@ -155,24 +176,9 @@ def pack_and_compress_chapter_images(
             buf.append(img)
             buf_height += img.height
         else:
-            _flush_buffer()
+            _flush_and_compress()
             buf, buf_width, buf_height = [img], img.width, img.height
-    _flush_buffer()
-
-    results: list[dict] = []
-    page_counter = 0
-    for strip in packed_strips:
-        if strip.height <= max_height:
-            out_avif = os.path.join(output_dir, f"page_{page_counter:03d}.avif")
-            results.append(save_vips_to_avif(strip, out_avif, quality=quality, effort=effort))
-            page_counter += 1
-            continue
-        ranges = _compute_slice_ranges(strip.height, target_chunk_height=target_height, max_single_height=max_height, image=strip)
-        for y0, y1 in ranges:
-            piece = strip if (y0 == 0 and y1 == strip.height) else strip.crop(0, y0, strip.width, y1 - y0)
-            out_avif = os.path.join(output_dir, f"page_{page_counter:03d}.avif")
-            results.append(save_vips_to_avif(piece, out_avif, quality=quality, effort=effort))
-            page_counter += 1
+    _flush_and_compress()
     return results
 
 

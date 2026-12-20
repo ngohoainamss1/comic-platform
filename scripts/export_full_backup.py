@@ -136,15 +136,19 @@ def export_and_push_full_backup():
             "chapters": all_chaps_summary,
         })
 
-    if os.path.exists(BACKUP_REPO_DIR):
-        try:
-            shutil.rmtree(BACKUP_REPO_DIR)
-        except Exception:
-            subprocess.run(["cmd.exe", "/c", "rmdir", "/s", "/q", BACKUP_REPO_DIR], check=False)
-
-    os.makedirs(BACKUP_REPO_DIR, exist_ok=True)
-    print("[Full Backup] Cloning repo ngohoainamss1/comic-backup...")
-    subprocess.run(["git", "clone", "https://github.com/ngohoainamss1/comic-backup.git", BACKUP_REPO_DIR], check=True)
+    if not os.path.exists(os.path.join(BACKUP_REPO_DIR, ".git")):
+        if os.path.exists(BACKUP_REPO_DIR):
+            try:
+                shutil.rmtree(BACKUP_REPO_DIR)
+            except Exception:
+                subprocess.run(["cmd.exe", "/c", "rmdir", "/s", "/q", BACKUP_REPO_DIR], check=False)
+        os.makedirs(BACKUP_REPO_DIR, exist_ok=True)
+        print("[Full Backup] Cloning repo ngohoainamss1/comic-backup (--depth 1)...")
+        subprocess.run(["git", "clone", "--depth", "1", "https://github.com/ngohoainamss1/comic-backup.git", BACKUP_REPO_DIR], check=True)
+    else:
+        print("[Full Backup] Cập nhật repo local comic-backup...")
+        subprocess.run(["git", "fetch", "--depth", "1", "origin", "main"], cwd=BACKUP_REPO_DIR, check=False)
+        subprocess.run(["git", "reset", "--hard", "origin/main"], cwd=BACKUP_REPO_DIR, check=False)
 
     db_backup_dir = os.path.join(BACKUP_REPO_DIR, "db-backup")
     os.makedirs(db_backup_dir, exist_ok=True)

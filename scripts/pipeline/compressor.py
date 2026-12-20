@@ -8,6 +8,7 @@ _AVIF_SEMAPHORE = threading.BoundedSemaphore(max(1, int(os.getenv("CRAWLER_AVIF_
 import pyvips
 try:
     pyvips.cache_set_max(0)
+    pyvips.cache_set_max_mem(0)
 except Exception:
     pass
 
@@ -17,7 +18,7 @@ import numpy as np
 def is_grayscale_page(image: pyvips.Image) -> bool:
     if image.bands < 3:
         return True
-    thumb = image.thumbnail_image(256, height=256, size="both").copy_memory().numpy()
+    thumb = image.thumbnail_image(64, height=64, size="both").copy_memory().numpy()
     if thumb.ndim < 3 or thumb.shape[2] < 3:
         return True
     diff_rg = np.abs(thumb[:, :, 0].astype(np.int16) - thumb[:, :, 1].astype(np.int16))
@@ -35,21 +36,26 @@ def save_vips_to_avif(
     if is_grayscale_page(img):
         img = img.colourspace("b-w")
 
-    mem_img = img.copy_memory()
+    w = int(img.width)
+    h = int(img.height)
     with _AVIF_SEMAPHORE:
-        mem_img.heifsave(
-            output_avif_path,
-            Q=quality,
-            compression="av1",
-            effort=effort,
-            subsample_mode="off",
-            strip=True,
-        )
+        mem_img = img.copy_memory()
+        try:
+            mem_img.heifsave(
+                output_avif_path,
+                Q=quality,
+                compression="av1",
+                effort=effort,
+                subsample_mode="off",
+                strip=True,
+            )
+        finally:
+            del mem_img
 
     return {
         "path": output_avif_path,
-        "width": int(mem_img.width),
-        "height": int(mem_img.height),
+        "width": w,
+        "height": h,
         "size_bytes": os.path.getsize(output_avif_path),
         "format": "avif",
     }
@@ -66,6 +72,5 @@ def compress_to_avif(
     if img.hasalpha():
         img = img.flatten(background=[255, 255, 255])
     if img.width > max_width:
-        scale = max_width / float(img.width)
-        img = img.resize(scale, kernel="lanczos3")
+        img = img.resize(max_width / float(img.width), kernel="linear")
     return save_vips_to_avif(img, output_avif_path, quality=quality, effort=effort)

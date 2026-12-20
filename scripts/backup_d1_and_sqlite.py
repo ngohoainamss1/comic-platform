@@ -413,28 +413,8 @@ def build_backup_files(snapshot: dict) -> tuple[dict[str, bytes], dict[str, byte
         # Omit individual comic detail JSON files in memory backup to prevent MemoryError on 5600+ comics; Worker falls back to comics.json
         pass
 
-        for ch in c_chaps:
-            ch_id = int(ch["id"])
-            raw_pj = str(ch.get("pages_json") or "[]")
-            try:
-                pages_parsed = json.loads(raw_pj)
-                if not isinstance(pages_parsed, list):
-                    pages_parsed = []
-            except Exception:
-                pages_parsed = []
-            ch_num = float(ch["chapter_number"])
-            ch_payload = {
-                "id": ch_id,
-                "comic_id": cid,
-                "comic_slug": slug,
-                "comic_title": str(c["title"]),
-                "chapter_number": ch_num if ch_num % 1 != 0 else int(ch_num),
-                "title": str(ch.get("title") or ""),
-                "pages_json": pages_parsed,
-            }
-            data_files[f"db-backup/chapters/{ch_id}.json"] = json.dumps(
-                ch_payload, ensure_ascii=False, separators=(",", ":")
-            ).encode("utf-8")
+        # Omit individual chapter json files to prevent GitHub 502 Bad Gateway / tree limits; chapters are included in comics.json
+        pass
 
     data_files["db-backup/comics.json"] = json.dumps(
         catalog_comics, ensure_ascii=False, separators=(",", ":")

@@ -17,7 +17,7 @@ class RateLimitError(Exception):
 
 _HTTP_POOL = httpx.Client(
     timeout=httpx.Timeout(90.0, connect=15.0),
-    limits=httpx.Limits(max_connections=128, max_keepalive_connections=64),
+    limits=httpx.Limits(max_connections=256, max_keepalive_connections=128),
 )
 
 

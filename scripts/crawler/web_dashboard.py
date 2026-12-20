@@ -333,7 +333,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 document.getElementById('stat-jobs').innerText = data.jobs;
                 document.getElementById('stat-failed').innerText = data.failed_jobs;
                 document.getElementById('stat-watchlist').innerText = data.watchlist;
-                document.getElementById('stat-bots').innerText = (data.active_bots || 0) + '/9';
+                document.getElementById('stat-bots').innerText = (data.active_bots || 0) + '/' + (data.active_bots || 9);
                 document.getElementById('count-pending').innerText = data.jobs;
                 document.getElementById('count-success').innerText = data.comics;
                 document.getElementById('count-failed').innerText = data.failed_jobs;
@@ -512,7 +512,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             
             # Đếm số bot tokens đang hoạt động trong .env
             load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=True)
-            active_bots = sum(1 for i in range(1, 10) if os.getenv(f"TG_BOT_TOKEN_{i}", "").strip())
+            raw_t = os.getenv("TG_BOT_TOKEN", "").strip()
+            all_tokens = [t for t in raw_t.split(",") if t.strip()] if raw_t else []
+            active_bots = len(all_tokens) if all_tokens else sum(1 for i in range(1, 20) if os.getenv(f"TG_BOT_TOKEN_{i}", "").strip())
 
             global _crawler_process
             running = _crawler_process is not None and _crawler_process.poll() is None
@@ -548,8 +550,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif parsed.path == '/api/settings':
             load_dotenv(os.path.join(PROJECT_ROOT, ".env"), override=True)
             settings = {
-                "CRAWLER_CHAPTER_WORKERS": os.getenv("CRAWLER_CHAPTER_WORKERS", "32"),
-                "CRAWLER_IMAGE_WORKERS": os.getenv("CRAWLER_IMAGE_WORKERS", "128"),
+                "CRAWLER_CHAPTER_WORKERS": os.getenv("CRAWLER_CHAPTER_WORKERS", "8"),
+                "CRAWLER_IMAGE_WORKERS": os.getenv("CRAWLER_IMAGE_WORKERS", "48"),
                 "CRAWLER_SCAN_WORKERS": os.getenv("CRAWLER_SCAN_WORKERS", "32"),
                 "CRAWLER_MAX_COMICS": os.getenv("CRAWLER_MAX_COMICS", "5000"),
                 "CRAWLER_SKIP_CHAPTER_COUNT": os.getenv("CRAWLER_SKIP_CHAPTER_COUNT", "0"),

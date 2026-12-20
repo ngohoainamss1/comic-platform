@@ -675,12 +675,19 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
             headers["Cookie"] = CRAWLER_COOKIE
 
         try:
+            safe_url = url
+            try:
+                url.encode("ascii")
+            except UnicodeEncodeError:
+                from urllib.parse import quote
+                safe_url = quote(url, safe="/:?=&%_+")
+
             res = None
             if curl_sess is not None:
                 proxies = {"http": CRAWLER_PROXY, "https": CRAWLER_PROXY} if CRAWLER_PROXY else None
                 try:
                     res = curl_sess.get(
-                        url,
+                        safe_url,
                         headers=headers,
                         impersonate=profiles[(attempt - 1) % len(profiles)],
                         http_version=CurlHttpVersion.V1_1,
@@ -690,11 +697,11 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
                     )
                 except Exception as curl_err:
                     if _is_dns_error(curl_err):
-                        res = _IMG_HTTPX.get(url, headers=headers)
+                        res = _IMG_HTTPX.get(safe_url, headers=headers)
                     else:
                         raise
             else:
-                res = _IMG_HTTPX.get(url, headers=headers)
+                res = _IMG_HTTPX.get(safe_url, headers=headers)
 
             if res.status_code in (404, 410):
                 raise ImageNotFoundError(f"HTTP {res.status_code} ({url})")
@@ -708,14 +715,24 @@ def _download_single_url(url: str, dest_path: str, referer: str = ""):
             if len(res.content) < 512:
                 raise RuntimeError(f"Dữ liệu ảnh quá nhỏ ({len(res.content)} bytes)")
             ctype = (res.headers.get("content-type") or "").lower()
-            if "text/html" in ctype or res.content.lstrip()[:15].lower().startswith((b"<!doctype", b"<html")):
+            head = res.content[:16]
+            if "text/html" in ctype or head.lstrip().lower().startswith((b"<!doctype", b"<html")):
                 raise RuntimeError(f"Server trả về HTML thay vì ảnh ({ctype})")
-            try:
-                from PIL import Image as _PILImage
-                with _PILImage.open(io.BytesIO(res.content)) as _im:
-                    _im.verify()
-            except Exception as img_err:
-                raise RuntimeError(f"Dữ liệu tải về không phải ảnh hợp lệ: {img_err}")
+            is_known_img = (
+                head.startswith(b"\xff\xd8\xff")  # JPEG
+                or head.startswith(b"\x89PNG\r\n\x1a\n")  # PNG
+                or (head[:4] == b"RIFF" and head[8:12] == b"WEBP")  # WebP
+                or head.startswith((b"GIF87a", b"GIF89a"))  # GIF
+                or b"ftypavif" in res.content[:32]
+                or b"ftypavis" in res.content[:32]
+            )
+            if not is_known_img:
+                try:
+                    from PIL import Image as _PILImage
+                    with _PILImage.open(io.BytesIO(res.content)) as _im:
+                        _im.verify()
+                except Exception as img_err:
+                    raise RuntimeError(f"Dữ liệu tải về không phải ảnh hợp lệ: {img_err}")
             with open(dest_path, "wb") as f:
                 f.write(res.content)
             return
@@ -1311,10 +1328,8 @@ def run_sync(
                 detail = adapter.fetch_comic_metadata(target_scan_url)
                 breaker.record_success(target_scan_url)
 
-            if not detail.chapters:
-                print(f"[Cảnh báo] Không tìm thấy danh sách chương tại {target_scan_url} (Title: {detail.title})")
-                if watchlist_id is not None:
-                    mark_watchlist_error(db_state, watchlist_id)
+            if SKIP_CHAPTER_THRESHOLD > 0 and len(detail.chapters) > SKIP_CHAPTER_THRESHOLD:
+                print(f"[Bỏ qua] Truyện '{detail.title}' có {len(detail.chapters)} chương (> ngưỡng {SKIP_CHAPTER_THRESHOLD} chap). Bỏ qua theo cấu hình.")
                 return
 
             comic_id, slug, is_new = ensure_comic_exists(db_state, detail, target_scan_url)
@@ -1649,7 +1664,10 @@ def run_sync(
                 )
 
             filter_clause = "" if mode == "process-jobs" else "AND (s.is_active = 1 OR w.status = 'active')"
-            having_clause = f"HAVING COUNT(*) <= {MAX_PENDING_PER_COMIC}" if MAX_PENDING_PER_COMIC > 0 else ""
+            cap_limit = SKIP_CHAPTER_THRESHOLD if SKIP_CHAPTER_THRESHOLD > 0 else MAX_PENDING_PER_COMIC
+            if SKIP_CHAPTER_THRESHOLD > 0 and MAX_PENDING_PER_COMIC > 0:
+                cap_limit = min(SKIP_CHAPTER_THRESHOLD, MAX_PENDING_PER_COMIC)
+            having_clause = f"HAVING COUNT(*) <= {cap_limit}" if cap_limit > 0 else ""
             # Lấy danh sách toàn bộ các bộ pending, phân phối theo shard_id và total_shards bằng CRC32 deterministic
             all_pending_comics = db_exec(
                 db_state,
