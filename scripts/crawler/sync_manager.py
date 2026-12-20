@@ -1667,6 +1667,8 @@ def run_sync(
             cap_limit = SKIP_CHAPTER_THRESHOLD if SKIP_CHAPTER_THRESHOLD > 0 else MAX_PENDING_PER_COMIC
             if SKIP_CHAPTER_THRESHOLD > 0 and MAX_PENDING_PER_COMIC > 0:
                 cap_limit = min(SKIP_CHAPTER_THRESHOLD, MAX_PENDING_PER_COMIC)
+            elif SKIP_CHAPTER_THRESHOLD > 0:
+                cap_limit = SKIP_CHAPTER_THRESHOLD
             having_clause = f"HAVING COUNT(*) <= {cap_limit}" if cap_limit > 0 else ""
             # Lấy danh sách toàn bộ các bộ pending, phân phối theo shard_id và total_shards bằng CRC32 deterministic
             all_pending_comics = db_exec(
