@@ -352,14 +352,6 @@ apiRoutes.get('/comics', async (c) => {
 
 apiRoutes.get('/comics/:slug', async (c) => {
   const slug = c.req.param('slug');
-  if (isEdgeCatalogEnabled(c.env)) {
-    const edge = await fallbackGetComicBySlug(c.env, slug).catch(() => null);
-    if (edge) {
-      c.header('X-Data-Source', 'github-edge');
-      c.header('Cache-Control', 'public, max-age=300, stale-while-revalidate=86400');
-      return c.json({ success: true, data: edge });
-    }
-  }
   try {
     const db = getDb(c.env);
     await ensureSchemaMigrated(db);
@@ -549,14 +541,6 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
   if (!Number.isFinite(chapterId) || chapterId <= 0) {
     return c.json({ success: false, message: 'Mã chương không hợp lệ.' }, 400);
   }
-  if (isEdgeCatalogEnabled(c.env)) {
-    const edge = await fallbackGetChapterPages(c.env, chapterId).catch(() => null);
-    if (edge) {
-      c.header('X-Data-Source', 'github-edge');
-      c.header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
-      return c.json({ success: true, data: edge });
-    }
-  }
   try {
     const db = getDb(c.env);
     const chapterRes = await db.execute({
@@ -564,7 +548,15 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
             FROM chapters ch JOIN comics c ON ch.comic_id = c.id WHERE ch.id = ? AND COALESCE(c.is_hidden, 0) = 0 LIMIT 1`,
       args: [chapterId],
     });
-    if (chapterRes.rows.length > 0) {
+    if (chapterRes.rows.length === 0) {
+      const fb = await fallbackGetChapterPages(c.env, chapterId).catch(() => null);
+      if (fb) {
+        c.header('X-Data-Source', 'backup-fallback');
+        c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        return c.json({ success: true, data: fb });
+      }
+      return c.json({ success: false, message: 'Không tìm thấy chương truyện này.' }, 404);
+    }
 
     const comicId = Number(chapterRes.rows[0].comic_id);
     const rawPagesJson = String(chapterRes.rows[0].pages_json || '');
@@ -659,14 +651,6 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
         recommended_comics: recommendedComics,
       },
     });
-    }
-    const fb = await fallbackGetChapterPages(c.env, chapterId).catch(() => null);
-    if (fb) {
-      c.header('X-Data-Source', 'backup-fallback');
-      c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-      return c.json({ success: true, data: fb });
-    }
-    return c.json({ success: false, message: 'Không tìm thấy chương truyện này.' }, 404);
   } catch {
     const chapterId = Number(c.req.param('id'));
     if (Number.isFinite(chapterId) && chapterId > 0) {

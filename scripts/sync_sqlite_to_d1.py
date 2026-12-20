@@ -121,10 +121,13 @@ def sync_slug_entities(
     for i in range(0, len(rows), max_rows_per_query):
         sub = rows[i : i + max_rows_per_query]
         values_sql = ", ".join([placeholders] * len(sub))
-        sql = (
-            f"INSERT INTO {table} ({', '.join(columns)}) VALUES {values_sql} "
-            f"ON CONFLICT(slug) DO UPDATE SET {update_clause}"
-        )
+        if table == "genres":
+            sql = f"INSERT OR IGNORE INTO {table} ({', '.join(columns)}) VALUES {values_sql}"
+        else:
+            sql = (
+                f"INSERT INTO {table} ({', '.join(columns)}) VALUES {values_sql} "
+                f"ON CONFLICT(slug) DO UPDATE SET {update_clause}"
+            )
         flat_params = []
         for r in sub:
             flat_params.extend(list(r[1:]))

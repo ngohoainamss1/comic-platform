@@ -395,27 +395,21 @@ def build_backup_files(snapshot: dict) -> tuple[dict[str, bytes], dict[str, byte
             "author": author_obj,
             "translator_obj": translator_obj,
             "genre_slugs": [g["slug"] for g in c_genres],
+            "chapters": [
+                {
+                    "id": int(ch["id"]),
+                    "chapter_number": float(ch["chapter_number"]) if float(ch["chapter_number"]) % 1 != 0 else int(float(ch["chapter_number"])),
+                    "title": str(ch.get("title") or ""),
+                    "views": int(ch.get("views") or 0),
+                    "created_at": str(ch.get("created_at") or ""),
+                }
+                for ch in c_chaps
+            ],
             "latest_chapter": latest_chapters[0]["chapter_number"] if latest_chapters else None,
             "latest_chapter_id": latest_chapters[0]["id"] if latest_chapters else None,
             "latest_chapters": latest_chapters,
         }
         catalog_comics.append(catalog_entry)
-
-        detail_chapters = [
-            {
-                "id": int(ch["id"]),
-                "chapter_number": float(ch["chapter_number"]) if float(ch["chapter_number"]) % 1 != 0 else int(float(ch["chapter_number"])),
-                "title": str(ch.get("title") or ""),
-                "views": int(ch.get("views") or 0),
-                "created_at": str(ch.get("created_at") or ""),
-            }
-            for ch in c_chaps
-        ]
-        detail_payload = {
-            **catalog_entry,
-            "genres": c_genres,
-            "chapters": detail_chapters,
-        }
         # Omit individual comic detail JSON files in memory backup to prevent MemoryError on 5600+ comics; Worker falls back to comics.json
         pass
 

@@ -317,7 +317,7 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
           characters: found.characters || '',
           likes_count: 0,
           genres: (found as any).genres && (found as any).genres.length > 0 ? (found as any).genres : await mapGenreSlugsToGenres(env, found.genre_slugs),
-          chapters: (found as any).chapters || found.latest_chapters || [],
+          chapters: (found as any).chapters && (found as any).chapters.length > 0 ? (found as any).chapters : found.latest_chapters || [],
         };
       }
     }
