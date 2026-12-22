@@ -1618,64 +1618,64 @@ export function App() {
                     <article
                       key={comic.id}
                       onClick={() => openComicDetail(comic.slug)}
-                      className="group cursor-pointer rounded-lg bg-bgc-layer1 border border-bd-default hover:border-lav-500/70 overflow-hidden transition flex flex-col"
+                      className="group cursor-pointer relative flex flex-col"
                     >
-                      <div className="relative aspect-[2/3] overflow-hidden bg-bgc-layer2">
-                        <img
-                          src={resolveAssetUrl(comic.cover_url)}
-                          alt={comic.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                        />
-                        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/90 to-transparent" />
+                      <div className="relative">
+                        <div className="ios-composite" style={{ transform: 'translateZ(0px)', backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased', willChange: 'transform', contain: 'paint', isolation: 'isolate' }}>
+                          <div className="group bg-bgc-layer1 relative flex flex-col overflow-hidden rounded-xl border border-bd-default transition-colors transform transition-transform duration-200 ease-out will-change-transform vh-hover-scale-105" data-variant="default">
+                            <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black" style={{ aspectRatio: '3 / 4' }}>
+                              <img
+                                sizes="360px"
+                                alt={comic.title}
+                                width="360"
+                                height="480"
+                                loading="lazy"
+                                decoding="async"
+                                draggable="false"
+                                className="absolute inset-0 block h-full w-full object-cover object-top select-none pointer-events-none"
+                                src={resolveAssetUrl(comic.cover_url)}
+                              />
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-px bg-lav-500/30"></div>
 
-                        {view === 'ranking' && page === 1 && idx < 3 && (
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-gradient-to-r from-lav-500 to-mag-500 text-white font-bold text-[11px] shadow">
-                            TOP {idx + 1}
-                          </span>
-                        )}
+                              {view === 'ranking' && page === 1 && idx < 3 && (
+                                <span className="absolute top-2 left-2 z-[4] px-2 py-0.5 rounded bg-gradient-to-r from-lav-500 to-mag-500 text-white font-bold text-[11px] shadow">
+                                  TOP {idx + 1}
+                                </span>
+                              )}
 
-                        {comic.status === 'completed' && (
-                          <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-emerald-500/90 text-[10px] font-bold text-black">
-                            FULL
-                          </span>
-                        )}
-
-                        <div className="absolute bottom-1.5 inset-x-2 flex items-center justify-between text-[11px] text-zinc-200">
-                          <span className="flex items-center gap-1">
-                            <Eye className="w-3 h-3 text-lav-400" /> {formatViews(comic.views_total)}
-                          </span>
-                          <span className="flex items-center gap-0.5 text-amber-400">
-                            <Star className="w-3 h-3 fill-amber-400" /> {comic.rating_avg.toFixed(1)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="p-2.5 flex-1 flex flex-col justify-between space-y-1.5">
-                        <h3 className="text-xs sm:text-sm font-semibold text-txt-primary line-clamp-2 group-hover:text-lav-400 transition leading-snug">
-                          {comic.title}
-                        </h3>
-                        <div className="flex flex-col gap-1 pt-1 border-t border-white/5 text-[11px]">
-                          {comic.latest_chapters && comic.latest_chapters.length > 0 ? (
-                            comic.latest_chapters.map((ch) => (
-                              <div key={ch.id} className="flex items-center justify-between">
+                              <div className="absolute inset-x-0 bottom-0 z-[2] flex min-w-0 items-center gap-2 px-2 pb-2 text-xs text-white/90">
                                 <span
                                   onClick={(e) => {
-                                    e.stopPropagation();
-                                    triggerSmartRedirect(spotlights, settings, comic.slug);
-                                    openChapter(ch.id);
+                                    if (comic.latest_chapters && comic.latest_chapters.length > 0) {
+                                      e.stopPropagation();
+                                      triggerSmartRedirect(spotlights, settings, comic.slug);
+                                      openChapter(comic.latest_chapters[0].id);
+                                    }
                                   }}
-                                  className="font-medium text-txt-focus hover:text-lav-400 cursor-pointer underline decoration-lav-500/50 truncate max-w-[130px]"
-                                  title={ch.title || `Chap ${ch.chapter_number}`}
+                                  className="text-white/90 font-semibold truncate flex-1 min-w-0 basis-auto text-outline text-[15px] sm:text-base hover:text-lav-300 transition cursor-pointer"
+                                  title={comic.latest_chapters && comic.latest_chapters.length > 0 ? (comic.latest_chapters[0].title || `Chap ${comic.latest_chapters[0].chapter_number}`) : (comic.latest_chapter !== null ? `Chap ${comic.latest_chapter}` : 'Chap 1')}
                                 >
-                                  {ch.title || `Chap ${ch.chapter_number}`}
+                                  {comic.latest_chapters && comic.latest_chapters.length > 0
+                                    ? (comic.latest_chapters[0].title || `Chap ${comic.latest_chapters[0].chapter_number}`)
+                                    : (comic.latest_chapter !== null ? `Chap ${comic.latest_chapter}` : 'Chap 1')}
                                 </span>
-                                <span className="text-txt-secondary shrink-0">{formatRelTime(ch.created_at)}</span>
+                                {comic.status === 'completed' ? (
+                                  <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#2A1216] text-[#EB6B6B] border-error-error/45" title="Đã END">
+                                    END
+                                  </span>
+                                ) : comic.status === 'oneshot' ? (
+                                  <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#261343] text-[#DFA8FF] border-lav-500/45" title="Oneshot">
+                                    Oneshot
+                                  </span>
+                                ) : null}
                               </div>
-                            ))
-                          ) : (
-                            <span className="text-txt-secondary">Đang cập nhật</span>
-                          )}
+                            </div>
+                            <div className="relative z-[2] flex shrink-0 items-start justify-center px-2 pt-2 h-[calc(var(--t-lh)*2+16px)] text-[15px] [--t-lh:20px] sm:text-base sm:[--t-lh:20px]">
+                              <div className="line-clamp-2 min-w-0 max-w-full break-words text-center font-semibold leading-[var(--t-lh)] text-white" title={comic.title}>
+                                {comic.title}
+                              </div>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </article>
@@ -2352,24 +2352,51 @@ export function App() {
                     </h2>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                       {selectedComic.same_author_comics.map((rel) => (
-                        <div
+                        <article
                           key={rel.id}
                           onClick={() => openComicDetail(rel.slug)}
-                          className="cursor-pointer group rounded-lg bg-bgc-layer1 border border-bd-default hover:border-lav-500 overflow-hidden transition flex flex-col"
+                          className="group cursor-pointer relative flex flex-col"
                         >
-                          <div className="aspect-[2/3] overflow-hidden bg-bgc-layer2">
-                            <img
-                              src={resolveAssetUrl(rel.cover_url)}
-                              alt={rel.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition"
-                            />
+                          <div className="relative">
+                            <div className="ios-composite" style={{ transform: 'translateZ(0px)', backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased', willChange: 'transform', contain: 'paint', isolation: 'isolate' }}>
+                              <div className="group bg-bgc-layer1 relative flex flex-col overflow-hidden rounded-xl border border-bd-default transition-colors transform transition-transform duration-200 ease-out will-change-transform vh-hover-scale-105" data-variant="default">
+                                <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black" style={{ aspectRatio: '3 / 4' }}>
+                                  <img
+                                    sizes="360px"
+                                    alt={rel.title}
+                                    width="360"
+                                    height="480"
+                                    loading="lazy"
+                                    decoding="async"
+                                    draggable="false"
+                                    className="absolute inset-0 block h-full w-full object-cover object-top select-none pointer-events-none"
+                                    src={resolveAssetUrl(rel.cover_url)}
+                                  />
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-px bg-lav-500/30"></div>
+                                  <div className="absolute inset-x-0 bottom-0 z-[2] flex min-w-0 items-center gap-2 px-2 pb-2 text-xs text-white/90">
+                                    <span className="text-white/90 font-semibold truncate flex-1 min-w-0 basis-auto text-outline text-[15px] sm:text-base">
+                                      {rel.latest_chapter !== null && rel.latest_chapter !== undefined ? `Chap ${rel.latest_chapter}` : 'Chap 1'}
+                                    </span>
+                                    {rel.status === 'completed' ? (
+                                      <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#2A1216] text-[#EB6B6B] border-error-error/45" title="Đã END">
+                                        END
+                                      </span>
+                                    ) : rel.status === 'oneshot' ? (
+                                      <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#261343] text-[#DFA8FF] border-lav-500/45" title="Oneshot">
+                                        Oneshot
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <div className="relative z-[2] flex shrink-0 items-start justify-center px-2 pt-2 h-[calc(var(--t-lh)*2+16px)] text-[15px] [--t-lh:20px] sm:text-base sm:[--t-lh:20px]">
+                                  <div className="line-clamp-2 min-w-0 max-w-full break-words text-center font-semibold leading-[var(--t-lh)] text-white" title={rel.title}>
+                                    {rel.title}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                          <div className="p-2">
-                            <p className="text-xs font-semibold text-txt-primary line-clamp-2 group-hover:text-lav-400">
-                              {rel.title}
-                            </p>
-                          </div>
-                        </div>
+                        </article>
                       ))}
                     </div>
                   </div>
@@ -2383,24 +2410,51 @@ export function App() {
                     </h2>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                       {selectedComic.same_translator_comics.map((rel) => (
-                        <div
+                        <article
                           key={rel.id}
                           onClick={() => openComicDetail(rel.slug)}
-                          className="cursor-pointer group rounded-lg bg-bgc-layer1 border border-bd-default hover:border-lav-500 overflow-hidden transition flex flex-col"
+                          className="group cursor-pointer relative flex flex-col"
                         >
-                          <div className="aspect-[2/3] overflow-hidden bg-bgc-layer2">
-                            <img
-                              src={resolveAssetUrl(rel.cover_url)}
-                              alt={rel.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition"
-                            />
+                          <div className="relative">
+                            <div className="ios-composite" style={{ transform: 'translateZ(0px)', backfaceVisibility: 'hidden', WebkitFontSmoothing: 'antialiased', willChange: 'transform', contain: 'paint', isolation: 'isolate' }}>
+                              <div className="group bg-bgc-layer1 relative flex flex-col overflow-hidden rounded-xl border border-bd-default transition-colors transform transition-transform duration-200 ease-out will-change-transform vh-hover-scale-105" data-variant="default">
+                                <div className="relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black" style={{ aspectRatio: '3 / 4' }}>
+                                  <img
+                                    sizes="360px"
+                                    alt={rel.title}
+                                    width="360"
+                                    height="480"
+                                    loading="lazy"
+                                    decoding="async"
+                                    draggable="false"
+                                    className="absolute inset-0 block h-full w-full object-cover object-top select-none pointer-events-none"
+                                    src={resolveAssetUrl(rel.cover_url)}
+                                  />
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-px bg-lav-500/30"></div>
+                                  <div className="absolute inset-x-0 bottom-0 z-[2] flex min-w-0 items-center gap-2 px-2 pb-2 text-xs text-white/90">
+                                    <span className="text-white/90 font-semibold truncate flex-1 min-w-0 basis-auto text-outline text-[15px] sm:text-base">
+                                      {rel.latest_chapter !== null && rel.latest_chapter !== undefined ? `Chap ${rel.latest_chapter}` : 'Chap 1'}
+                                    </span>
+                                    {rel.status === 'completed' ? (
+                                      <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#2A1216] text-[#EB6B6B] border-error-error/45" title="Đã END">
+                                        END
+                                      </span>
+                                    ) : rel.status === 'oneshot' ? (
+                                      <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border px-2 font-semibold bg-[#261343] text-[#DFA8FF] border-lav-500/45" title="Oneshot">
+                                        Oneshot
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <div className="relative z-[2] flex shrink-0 items-start justify-center px-2 pt-2 h-[calc(var(--t-lh)*2+16px)] text-[15px] [--t-lh:20px] sm:text-base sm:[--t-lh:20px]">
+                                  <div className="line-clamp-2 min-w-0 max-w-full break-words text-center font-semibold leading-[var(--t-lh)] text-white" title={rel.title}>
+                                    {rel.title}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                          <div className="p-2">
-                            <p className="text-xs font-semibold text-txt-primary line-clamp-2 group-hover:text-lav-400">
-                              {rel.title}
-                            </p>
-                          </div>
-                        </div>
+                        </article>
                       ))}
                     </div>
                   </div>

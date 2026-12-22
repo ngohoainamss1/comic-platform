@@ -289,7 +289,7 @@ def apply_chapter_branding(
     comic_title: str,
     chapter_num: float,
     strip_source_wm: bool = True,
-    add_own_banners: bool = True,
+    add_own_banners: bool = False,
 ) -> tuple[list[str], list[str]]:
     """
     Pipeline hoàn chỉnh:

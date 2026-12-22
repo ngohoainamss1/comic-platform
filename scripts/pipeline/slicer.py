@@ -136,6 +136,7 @@ def pack_and_compress_chapter_images(
     input_paths: list[str], output_dir: str,
     max_width: int = 1440, quality: int = 80, effort: int = 1,
     target_height: int = DEFAULT_TARGET_HEIGHT, max_height: int = DEFAULT_MAX_HEIGHT,
+    gap_height: int = 8,
 ) -> list[dict]:
     os.makedirs(output_dir, exist_ok=True)
     if not input_paths:
@@ -172,7 +173,12 @@ def pack_and_compress_chapter_images(
         if not buf:
             buf, buf_width, buf_height = [img], img.width, img.height
             continue
-        if img.width == buf_width and (buf_height + img.height) <= max_height:
+        sep_h = gap_height if gap_height > 0 else 0
+        if img.width == buf_width and (buf_height + sep_h + img.height) <= max_height:
+            if sep_h > 0:
+                sep = pyvips.Image.black(buf_width, sep_h).bandjoin([0, 0]).cast("uchar")
+                buf.append(sep)
+                buf_height += sep_h
             buf.append(img)
             buf_height += img.height
         else:

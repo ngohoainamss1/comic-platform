@@ -81,7 +81,7 @@ def export_and_push_full_backup():
             "chapter_number": float(ch["chapter_number"]) if float(ch["chapter_number"]) % 1 != 0 else int(float(ch["chapter_number"])),
             "title": ch.get("title", ""),
             "created_at": ch.get("created_at", "")
-        } for ch in c_chaps[:5]]
+        } for ch in c_chaps[:2]]
         
         all_chaps_summary = [{
             "id": int(ch["id"]),
