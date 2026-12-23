@@ -502,7 +502,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <div
             ref={verticalContainerRef}
             style={{ width: `${maxWidthPct}%` }}
-            className="max-w-4xl mx-auto flex flex-col items-center gap-1 px-1 bg-black"
+            className="max-w-4xl mx-auto flex flex-col items-center gap-0 px-1 bg-black"
           >
             {data.pages.map((p, idx) => {
               const baseUrl = resolveAssetUrl(p.url);

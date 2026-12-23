@@ -140,7 +140,7 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
 
   const cache = caches.default;
   const bypassCache = c.req.query('srv') === 'backup';
-  const normalizedCacheKey = new Request(`https://cdn-edge.internal/v1/img/${encodeURIComponent(fileId)}.avif`);
+  const normalizedCacheKey = new Request(`https://cdn-edge.internal/v1/img/${encodeURIComponent(fileId)}.avif?v=3`);
   const cachedResponse = bypassCache ? undefined : await cache.match(normalizedCacheKey);
 
   if (cachedResponse) {
