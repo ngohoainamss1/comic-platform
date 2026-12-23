@@ -502,7 +502,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
           <div
             ref={verticalContainerRef}
             style={{ width: `${maxWidthPct}%` }}
-            className="max-w-4xl mx-auto flex flex-col items-center gap-3 px-1 bg-black"
+            className="max-w-4xl mx-auto flex flex-col items-center gap-1 px-1 bg-black"
           >
             {data.pages.map((p, idx) => {
               const baseUrl = resolveAssetUrl(p.url);
@@ -514,7 +514,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   src={finalUrl}
                   alt={`Trang ${idx + 1}`}
                   loading={idx < 3 ? 'eager' : 'lazy'}
-                  className="w-full h-auto block select-none bg-black border-b-[8px] border-black shadow-md"
+                  className="w-full h-auto block select-none bg-black"
                 />
               );
             })}
