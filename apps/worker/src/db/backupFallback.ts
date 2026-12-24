@@ -388,6 +388,10 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
   }
   if (!detail) return null;
 
+  if ((!detail.genres || detail.genres.length === 0) && detail.genre_slugs && detail.genre_slugs.length > 0) {
+    detail.genres = await mapGenreSlugsToGenres(env, detail.genre_slugs);
+  }
+
   const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
   const coverUrl = detail.cover_file_id
     ? await signImageUrl(detail.cover_file_id, env.HMAC_SECRET_KEY, ttl, detail.cover_gh_path || '')
