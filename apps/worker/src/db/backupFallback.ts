@@ -420,12 +420,12 @@ export async function fallbackGetComicBySlug(env: Env, slug: string) {
 }
 
 export async function fallbackGetChapterPages(env: Env, chapterId: number) {
-  let ch: BackupChapterPages | null = null;
-  const chaptersMap = await fetchBackupJson<Record<string, BackupChapterPages>>(env, 'db-backup/chapters.json').catch(() => null);
-  if (chaptersMap && chaptersMap[String(chapterId)]) {
-    ch = chaptersMap[String(chapterId)];
-  } else {
-    ch = await fetchBackupJson<BackupChapterPages>(env, `db-backup/chapters/${chapterId}.json`).catch(() => null);
+  let ch: BackupChapterPages | null = await fetchBackupJson<BackupChapterPages>(env, `db-backup/chapters/${chapterId}.json`).catch(() => null);
+  if (!ch) {
+    const chaptersMap = await fetchBackupJson<Record<string, BackupChapterPages>>(env, 'db-backup/chapters.json').catch(() => null);
+    if (chaptersMap && chaptersMap[String(chapterId)]) {
+      ch = chaptersMap[String(chapterId)];
+    }
   }
   if (!ch) {
     const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json').catch(() => null);
