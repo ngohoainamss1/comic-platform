@@ -114,7 +114,8 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
   const fileId = decodeURIComponent(c.req.param('fileId') || '');
   const sig = c.req.param('sig') || '';
   const expFile = c.req.param('expFile') || '';
-  const expStr = expFile.replace(/\.(avif|webp)$/i, '');
+  const expStr = expFile.replace(/\.(avif|webp|vpack)$/i, '');
+  const isVpack = /\.vpack$/i.test(expFile);
   const ghFallbackPath = c.req.query('fb') || '';
 
   const cfData = (c.req.raw as unknown as { cf?: { asn?: number } }).cf;
@@ -181,7 +182,9 @@ imageProxyRoutes.get('/:fileId/:sig/:expFile', async (c) => {
   }
 
   const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
-  const safeContentType = upstreamContentType.startsWith('image/') ? upstreamContentType : 'image/avif';
+  const safeContentType = isVpack || upstreamContentType.includes('octet-stream')
+    ? 'application/octet-stream'
+    : (upstreamContentType.startsWith('image/') ? upstreamContentType : 'image/avif');
   const responseHeaders = new Headers();
   responseHeaders.set('Content-Type', safeContentType);
   responseHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');

@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'vinareader-shell-v3';
-const MIRROR_CACHE = 'vinareader-mirrors-v3';
+const SHELL_CACHE = 'vinareader-shell-v4';
+const MIRROR_CACHE = 'vinareader-mirrors-v4';
 let mirrorList = [];
 let activeMirrorIndex = 0;
 

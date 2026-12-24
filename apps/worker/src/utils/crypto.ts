@@ -54,12 +54,14 @@ export async function signImageUrl(
   fileId: string,
   secret: string,
   ttlSeconds = 900,
-  ghFallbackPath = ''
+  ghFallbackPath = '',
+  ext = 'avif'
 ): Promise<string> {
   if (!fileId) return '';
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const sig = await computeHmacHex(`${fileId}:${exp}`, secret);
-  const base = `/img/${encodeURIComponent(fileId)}/${sig}/${exp}.avif`;
+  const safeExt = ext === 'vpack' ? 'vpack' : 'avif';
+  const base = `/img/${encodeURIComponent(fileId)}/${sig}/${exp}.${safeExt}`;
   return ghFallbackPath ? `${base}?fb=${encodeURIComponent(ghFallbackPath)}` : base;
 }
 

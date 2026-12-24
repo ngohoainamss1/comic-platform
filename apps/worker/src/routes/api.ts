@@ -606,22 +606,28 @@ apiRoutes.get('/chapters/:id/pages', async (c) => {
     const ttl = Number(c.env.IMAGE_TOKEN_TTL_SECONDS || 900);
     const pages = packedPages.length > 0
       ? await Promise.all(
-          packedPages.map(async (item, idx) => ({
-            index: idx,
-            url: await signImageUrl(String(item[0] || ''), c.env.HMAC_SECRET_KEY, ttl, String(item[1] || '')),
-            width: Number(item[2] || 1080),
-            height: Number(item[3] || 1400),
-            format: String(item[4] || 'avif'),
-          }))
+          packedPages.map(async (item, idx) => {
+            const fmt = String(item[4] || 'avif');
+            return {
+              index: idx,
+              url: await signImageUrl(String(item[0] || ''), c.env.HMAC_SECRET_KEY, ttl, String(item[1] || ''), fmt),
+              width: Number(item[2] || 1080),
+              height: Number(item[3] || 1400),
+              format: fmt,
+            };
+          })
         )
       : await Promise.all(
-          pagesRes.rows.map(async (row) => ({
-            index: Number(row.page_index),
-            url: await signImageUrl(String(row.tg_file_id), c.env.HMAC_SECRET_KEY, ttl, String(row.gh_fallback_path || '')),
-            width: Number(row.width || 1080),
-            height: Number(row.height || 1400),
-            format: String(row.format || 'avif'),
-          }))
+          pagesRes.rows.map(async (row) => {
+            const fmt = String(row.format || 'avif');
+            return {
+              index: Number(row.page_index),
+              url: await signImageUrl(String(row.tg_file_id), c.env.HMAC_SECRET_KEY, ttl, String(row.gh_fallback_path || ''), fmt),
+              width: Number(row.width || 1080),
+              height: Number(row.height || 1400),
+              format: fmt,
+            };
+          })
         );
 
     const recommendedComics = await Promise.all(

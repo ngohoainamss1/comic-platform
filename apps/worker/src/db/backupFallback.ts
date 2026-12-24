@@ -453,13 +453,16 @@ export async function fallbackGetChapterPages(env: Env, chapterId: number) {
 
   const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
   const pages = await Promise.all(
-    (ch.pages_json || []).map(async (item, idx) => ({
-      index: idx,
-      url: await signImageUrl(String(item[0] || ''), env.HMAC_SECRET_KEY, ttl, String(item[1] || '')),
-      width: Number(item[2] || 1080),
-      height: Number(item[3] || 1400),
-      format: String(item[4] || 'avif'),
-    }))
+    (ch.pages_json || []).map(async (item, idx) => {
+      const fmt = String(item[4] || 'avif');
+      return {
+        index: idx,
+        url: await signImageUrl(String(item[0] || ''), env.HMAC_SECRET_KEY, ttl, String(item[1] || ''), fmt),
+        width: Number(item[2] || 1080),
+        height: Number(item[3] || 1400),
+        format: fmt,
+      };
+    })
   );
 
   const comicDetail = await fallbackGetComicBySlug(env, ch.comic_slug);

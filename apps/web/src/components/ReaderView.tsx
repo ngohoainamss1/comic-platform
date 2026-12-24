@@ -21,10 +21,12 @@ import {
 } from 'lucide-react';
 import {
   type ChapterPagesPayload,
+  type PageItem,
   type UserProfile,
   resolveAssetUrl,
   submitReport,
 } from '../lib/api';
+import { streamDecodeVpack } from '../lib/vpack';
 import { CommentSection } from './CommentSection';
 
 interface ReaderViewProps {
@@ -116,7 +118,87 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   spotlights,
   onTriggerAffiliate,
 }) => {
-  const totalPages = data.pages.length;
+  const hasVpack = React.useMemo(
+    () => data.pages.some((p) => p.format === 'vpack'),
+    [data.pages]
+  );
+  const [vpackPages, setVpackPages] = useState<PageItem[]>([]);
+  const [vpackLoading, setVpackLoading] = useState<boolean>(false);
+  const [vpackError, setVpackError] = useState<string>('');
+  const [vpackRetrySeed, setVpackRetrySeed] = useState<number>(0);
+
+  const [imgServer, setImgServer] = useState<'auto' | 'backup'>(() =>
+    localStorage.getItem('vr_reader_srv') === 'backup' ? 'backup' : 'auto'
+  );
+
+  useEffect(() => {
+    if (!hasVpack) {
+      setVpackPages([]);
+      setVpackLoading(false);
+      setVpackError('');
+      return;
+    }
+
+    const ac = new AbortController();
+    const createdUrls: string[] = [];
+    setVpackPages([]);
+    setVpackLoading(true);
+    setVpackError('');
+
+    (async () => {
+      try {
+        let nextIndex = 0;
+        for (const p of data.pages) {
+          if (ac.signal.aborted) return;
+          if (p.format === 'vpack') {
+            const baseUrl = resolveAssetUrl(p.url);
+            const finalUrl =
+              imgServer === 'backup'
+                ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}srv=backup`
+                : baseUrl;
+            const decodedCount = await streamDecodeVpack(
+              finalUrl,
+              (page) => {
+                if (ac.signal.aborted) {
+                  URL.revokeObjectURL(page.url);
+                  return;
+                }
+                createdUrls.push(page.url);
+                setVpackPages((prev) => [...prev, page]);
+              },
+              nextIndex,
+              ac.signal
+            );
+            nextIndex += decodedCount;
+          } else {
+            const directPage: PageItem = { ...p, index: nextIndex };
+            nextIndex += 1;
+            setVpackPages((prev) => [...prev, directPage]);
+          }
+        }
+      } catch (err) {
+        if (!ac.signal.aborted) {
+          setVpackError((err as Error).message || 'Không thể tải gói ảnh chương.');
+        }
+      } finally {
+        if (!ac.signal.aborted) {
+          setVpackLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      ac.abort();
+      for (const u of createdUrls) {
+        try {
+          URL.revokeObjectURL(u);
+        } catch {}
+      }
+    };
+  }, [data.chapter.id, data.pages, hasVpack, imgServer, vpackRetrySeed]);
+
+  const effectivePages = hasVpack ? vpackPages : data.pages;
+  const totalPages = effectivePages.length;
 
   const endCampaign = React.useMemo(
     () => pickWeightedCampaign(spotlights || [], 'reader_end'),
@@ -125,9 +207,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
 
   const isWebtoonStrip = React.useMemo(() => {
     if (totalPages === 0) return true;
-    const tallCount = data.pages.filter((p) => p.width > 0 && p.height / p.width >= 1.8).length;
+    const tallCount = effectivePages.filter((p) => p.width > 0 && p.height / p.width >= 1.8).length;
     return tallCount >= Math.ceil(totalPages * 0.4);
-  }, [data.pages, totalPages]);
+  }, [effectivePages, totalPages]);
 
   const [readMode, setReadMode] = useState<'vertical' | 'horizontal'>('vertical');
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
@@ -149,9 +231,6 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   });
   const [readDir, setReadDir] = useState<'ltr' | 'rtl'>(() =>
     localStorage.getItem('vr_reader_dir') === 'rtl' ? 'rtl' : 'ltr'
-  );
-  const [imgServer, setImgServer] = useState<'auto' | 'backup'>(() =>
-    localStorage.getItem('vr_reader_srv') === 'backup' ? 'backup' : 'auto'
   );
 
   // Auto-scroll state & refs
@@ -408,7 +487,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     }
   };
 
-  const currentPage = data.pages[currentPageIdx];
+  const currentPage = effectivePages[currentPageIdx];
   const currentIsTall = currentPage && currentPage.width > 0 && currentPage.height / currentPage.width > 1.75;
 
   const scrollToTop = () => {
@@ -497,16 +576,35 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         className="flex-1 w-full flex flex-col items-center pt-2 pb-16"
       >
         {totalPages === 0 ? (
-          <div className="py-24 text-center text-zinc-400">Chương này chưa có trang ảnh nào.</div>
+          vpackLoading ? (
+            <div className="py-24 text-center text-zinc-300 space-y-2">
+              <div className="w-7 h-7 border-2 border-lav-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-zinc-400">Đang tải gói chương tốc độ cao...</p>
+            </div>
+          ) : vpackError ? (
+            <div className="py-24 text-center space-y-3">
+              <p className="text-xs text-zinc-400">Không tải được chương: {vpackError}</p>
+              <button
+                type="button"
+                onClick={() => setVpackRetrySeed((s) => s + 1)}
+                className="px-4 py-2 rounded-xl bg-lav-500 hover:bg-lav-400 text-white text-xs font-bold transition cursor-pointer"
+              >
+                Tải lại chương
+              </button>
+            </div>
+          ) : (
+            <div className="py-24 text-center text-zinc-400">Chương này chưa có trang ảnh nào.</div>
+          )
         ) : readMode === 'vertical' ? (
           <div
             ref={verticalContainerRef}
             style={{ width: `${maxWidthPct}%` }}
-            className="max-w-4xl mx-auto flex flex-col items-center gap-0 px-1 bg-black"
+            className="max-w-4xl mx-auto flex flex-col items-center gap-2 px-1 bg-black"
           >
-            {data.pages.map((p, idx) => {
-              const baseUrl = resolveAssetUrl(p.url);
-              const finalUrl = imgServer === 'backup' ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}srv=backup` : baseUrl;
+            {effectivePages.map((p, idx) => {
+              const isBlob = p.url.startsWith('blob:');
+              const baseUrl = isBlob ? p.url : resolveAssetUrl(p.url);
+              const finalUrl = !isBlob && imgServer === 'backup' ? `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}srv=backup` : baseUrl;
               return (
                 <ReaderImage
                   key={`${data.chapter.id}-${p.index}-${idx}`}
@@ -654,7 +752,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               {currentPage && (
                 <ReaderImage
                   src={
-                    imgServer === 'backup'
+                    currentPage.url.startsWith('blob:')
+                      ? currentPage.url
+                      : imgServer === 'backup'
                       ? `${resolveAssetUrl(currentPage.url)}${resolveAssetUrl(currentPage.url).includes('?') ? '&' : '?'}srv=backup`
                       : resolveAssetUrl(currentPage.url)
                   }
