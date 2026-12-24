@@ -194,7 +194,71 @@ export async function fallbackGetComics(
     excSlugs: string[];
   }
 ) {
-  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  const isDefaultLatest =
+    (!params.sort || params.sort === 'latest') &&
+    !params.q &&
+    !params.status &&
+    !params.authorSlug &&
+    !params.translatorSlug &&
+    !params.character &&
+    !params.doujinshi &&
+    params.featured !== '1' &&
+    params.incSlugs.length === 0 &&
+    params.excSlugs.length === 0 &&
+    (params.limit || 24) === 24 &&
+    (params.page || 1) >= 1 &&
+    (params.page || 1) <= 5;
+
+  if (isDefaultLatest) {
+    const p = params.page || 1;
+    const precomputed = await fetchBackupJson<{ items: BackupCatalogComic[]; total: number }>(
+      env,
+      `db-backup/pages/latest_${p}.json`
+    ).catch(() => null);
+    if (precomputed && Array.isArray(precomputed.items)) {
+      const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
+      const items = await Promise.all(
+        precomputed.items.map(async (c) => ({
+          id: c.id,
+          slug: c.slug,
+          title: c.title,
+          description: c.description || '',
+          cover_url: c.cover_file_id
+            ? await signImageUrl(c.cover_file_id, env.HMAC_SECRET_KEY, ttl, c.cover_gh_path || '')
+            : '',
+          status: c.status,
+          is_featured: Number(c.is_featured || 0),
+          views_day: Number(c.views_day || 0),
+          views_week: Number(c.views_week || 0),
+          views_month: Number(c.views_month || 0),
+          views_total: Number(c.views_total || 0),
+          rating_avg: Number(c.rating_avg || 5.0),
+          latest_chapter: c.latest_chapter,
+          latest_chapter_id: c.latest_chapter_id,
+          latest_chapters: c.latest_chapters || [],
+          doujinshi: c.doujinshi || '',
+          characters: c.characters || '',
+          updated_at: c.updated_at,
+        }))
+      );
+      return {
+        items,
+        pagination: {
+          page: p,
+          limit: 24,
+          total: precomputed.total,
+          totalPages: Math.max(1, Math.ceil(precomputed.total / 24)),
+        },
+      };
+    }
+  }
+
+  const needsAuthorOrTranslator = Boolean(params.authorSlug || params.translatorSlug);
+  const catalog =
+    (needsAuthorOrTranslator
+      ? null
+      : await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics_lite.json').catch(() => null)) ||
+    (await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json'));
   if (!catalog) return null;
 
   const qLower = params.q.toLowerCase();
@@ -520,7 +584,71 @@ export async function fallbackGetLeaderboard(
   period: string,
   page: number
 ) {
-  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  const isDefaultLatest =
+    (!params.sort || params.sort === 'latest') &&
+    !params.q &&
+    !params.status &&
+    !params.authorSlug &&
+    !params.translatorSlug &&
+    !params.character &&
+    !params.doujinshi &&
+    params.featured !== '1' &&
+    params.incSlugs.length === 0 &&
+    params.excSlugs.length === 0 &&
+    (params.limit || 24) === 24 &&
+    (params.page || 1) >= 1 &&
+    (params.page || 1) <= 5;
+
+  if (isDefaultLatest) {
+    const p = params.page || 1;
+    const precomputed = await fetchBackupJson<{ items: BackupCatalogComic[]; total: number }>(
+      env,
+      `db-backup/pages/latest_${p}.json`
+    ).catch(() => null);
+    if (precomputed && Array.isArray(precomputed.items)) {
+      const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
+      const items = await Promise.all(
+        precomputed.items.map(async (c) => ({
+          id: c.id,
+          slug: c.slug,
+          title: c.title,
+          description: c.description || '',
+          cover_url: c.cover_file_id
+            ? await signImageUrl(c.cover_file_id, env.HMAC_SECRET_KEY, ttl, c.cover_gh_path || '')
+            : '',
+          status: c.status,
+          is_featured: Number(c.is_featured || 0),
+          views_day: Number(c.views_day || 0),
+          views_week: Number(c.views_week || 0),
+          views_month: Number(c.views_month || 0),
+          views_total: Number(c.views_total || 0),
+          rating_avg: Number(c.rating_avg || 5.0),
+          latest_chapter: c.latest_chapter,
+          latest_chapter_id: c.latest_chapter_id,
+          latest_chapters: c.latest_chapters || [],
+          doujinshi: c.doujinshi || '',
+          characters: c.characters || '',
+          updated_at: c.updated_at,
+        }))
+      );
+      return {
+        items,
+        pagination: {
+          page: p,
+          limit: 24,
+          total: precomputed.total,
+          totalPages: Math.max(1, Math.ceil(precomputed.total / 24)),
+        },
+      };
+    }
+  }
+
+  const needsAuthorOrTranslator = Boolean(params.authorSlug || params.translatorSlug);
+  const catalog =
+    (needsAuthorOrTranslator
+      ? null
+      : await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics_lite.json').catch(() => null)) ||
+    (await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json'));
   if (!catalog) return null;
 
   const limit = 30;
@@ -641,7 +769,71 @@ export async function fallbackGetLeaderboard(
 }
 
 export async function fallbackGetAdminStats(env: Env) {
-  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  const isDefaultLatest =
+    (!params.sort || params.sort === 'latest') &&
+    !params.q &&
+    !params.status &&
+    !params.authorSlug &&
+    !params.translatorSlug &&
+    !params.character &&
+    !params.doujinshi &&
+    params.featured !== '1' &&
+    params.incSlugs.length === 0 &&
+    params.excSlugs.length === 0 &&
+    (params.limit || 24) === 24 &&
+    (params.page || 1) >= 1 &&
+    (params.page || 1) <= 5;
+
+  if (isDefaultLatest) {
+    const p = params.page || 1;
+    const precomputed = await fetchBackupJson<{ items: BackupCatalogComic[]; total: number }>(
+      env,
+      `db-backup/pages/latest_${p}.json`
+    ).catch(() => null);
+    if (precomputed && Array.isArray(precomputed.items)) {
+      const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
+      const items = await Promise.all(
+        precomputed.items.map(async (c) => ({
+          id: c.id,
+          slug: c.slug,
+          title: c.title,
+          description: c.description || '',
+          cover_url: c.cover_file_id
+            ? await signImageUrl(c.cover_file_id, env.HMAC_SECRET_KEY, ttl, c.cover_gh_path || '')
+            : '',
+          status: c.status,
+          is_featured: Number(c.is_featured || 0),
+          views_day: Number(c.views_day || 0),
+          views_week: Number(c.views_week || 0),
+          views_month: Number(c.views_month || 0),
+          views_total: Number(c.views_total || 0),
+          rating_avg: Number(c.rating_avg || 5.0),
+          latest_chapter: c.latest_chapter,
+          latest_chapter_id: c.latest_chapter_id,
+          latest_chapters: c.latest_chapters || [],
+          doujinshi: c.doujinshi || '',
+          characters: c.characters || '',
+          updated_at: c.updated_at,
+        }))
+      );
+      return {
+        items,
+        pagination: {
+          page: p,
+          limit: 24,
+          total: precomputed.total,
+          totalPages: Math.max(1, Math.ceil(precomputed.total / 24)),
+        },
+      };
+    }
+  }
+
+  const needsAuthorOrTranslator = Boolean(params.authorSlug || params.translatorSlug);
+  const catalog =
+    (needsAuthorOrTranslator
+      ? null
+      : await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics_lite.json').catch(() => null)) ||
+    (await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json'));
   if (!catalog) return null;
 
   let viewsDay = 0;
@@ -701,7 +893,71 @@ export async function fallbackGetAdminComics(
   env: Env,
   params: { page: number; limit: number; q: string; filter: string }
 ) {
-  const catalog = await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json');
+  const isDefaultLatest =
+    (!params.sort || params.sort === 'latest') &&
+    !params.q &&
+    !params.status &&
+    !params.authorSlug &&
+    !params.translatorSlug &&
+    !params.character &&
+    !params.doujinshi &&
+    params.featured !== '1' &&
+    params.incSlugs.length === 0 &&
+    params.excSlugs.length === 0 &&
+    (params.limit || 24) === 24 &&
+    (params.page || 1) >= 1 &&
+    (params.page || 1) <= 5;
+
+  if (isDefaultLatest) {
+    const p = params.page || 1;
+    const precomputed = await fetchBackupJson<{ items: BackupCatalogComic[]; total: number }>(
+      env,
+      `db-backup/pages/latest_${p}.json`
+    ).catch(() => null);
+    if (precomputed && Array.isArray(precomputed.items)) {
+      const ttl = Number(env.IMAGE_TOKEN_TTL_SECONDS || 900);
+      const items = await Promise.all(
+        precomputed.items.map(async (c) => ({
+          id: c.id,
+          slug: c.slug,
+          title: c.title,
+          description: c.description || '',
+          cover_url: c.cover_file_id
+            ? await signImageUrl(c.cover_file_id, env.HMAC_SECRET_KEY, ttl, c.cover_gh_path || '')
+            : '',
+          status: c.status,
+          is_featured: Number(c.is_featured || 0),
+          views_day: Number(c.views_day || 0),
+          views_week: Number(c.views_week || 0),
+          views_month: Number(c.views_month || 0),
+          views_total: Number(c.views_total || 0),
+          rating_avg: Number(c.rating_avg || 5.0),
+          latest_chapter: c.latest_chapter,
+          latest_chapter_id: c.latest_chapter_id,
+          latest_chapters: c.latest_chapters || [],
+          doujinshi: c.doujinshi || '',
+          characters: c.characters || '',
+          updated_at: c.updated_at,
+        }))
+      );
+      return {
+        items,
+        pagination: {
+          page: p,
+          limit: 24,
+          total: precomputed.total,
+          totalPages: Math.max(1, Math.ceil(precomputed.total / 24)),
+        },
+      };
+    }
+  }
+
+  const needsAuthorOrTranslator = Boolean(params.authorSlug || params.translatorSlug);
+  const catalog =
+    (needsAuthorOrTranslator
+      ? null
+      : await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics_lite.json').catch(() => null)) ||
+    (await fetchBackupJson<BackupCatalogComic[]>(env, 'db-backup/comics.json'));
   if (!catalog) return null;
 
   const qLower = params.q.trim().toLowerCase();

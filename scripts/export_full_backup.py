@@ -175,19 +175,39 @@ def export_and_push_full_backup():
 
     for item in catalog_comics:
         slug = str(item.get("slug") or "").strip()
-        if not slug:
+        if not slug or len(slug) > 240:
             continue
-        with open(_win_path(os.path.join(comics_dir, f"{slug}.json")), "w", encoding="utf-8") as f:
-            json.dump(item, f, ensure_ascii=False, separators=(",", ":"))
+        try:
+            with open(_win_path(os.path.join(comics_dir, f"{slug}.json")), "w", encoding="utf-8") as f:
+                json.dump(item, f, ensure_ascii=False, separators=(",", ":"))
+        except OSError:
+            pass
 
     for ch_id_str, ch_obj in chapters_map.items():
         with open(_win_path(os.path.join(chapters_dir, f"{ch_id_str}.json")), "w", encoding="utf-8") as f:
             json.dump(ch_obj, f, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"[Full Backup] Đã ghi genres.json, comics.json ({len(catalog_comics)} bộ), chapters.json ({len(chapters_map)} chương) và các file chi tiết vào {db_backup_dir}")
+    pages_dir = os.path.join(db_backup_dir, "pages")
+    os.makedirs(pages_dir, exist_ok=True)
+    visible_comics = [c for c in catalog_comics if not c.get("is_hidden")]
+    for p in range(1, 6):
+        offset = (p - 1) * 24
+        page_items = visible_comics[offset : offset + 24]
+        with open(_win_path(os.path.join(pages_dir, f"latest_{p}.json")), "w", encoding="utf-8") as f:
+            json.dump({"items": page_items, "total": len(visible_comics)}, f, ensure_ascii=False, separators=(",", ":"))
+
+    lite_comics = [
+        {k: v for k, v in c.items() if k not in ("description", "author", "translator_obj", "chapters")}
+        for c in catalog_comics
+    ]
+    with open(_win_path(os.path.join(db_backup_dir, "comics_lite.json")), "w", encoding="utf-8") as f:
+        json.dump(lite_comics, f, ensure_ascii=False, separators=(",", ":"))
+
+    print(f"[Full Backup] Đã ghi genres.json, comics.json ({len(catalog_comics)} bộ), comics_lite.json, pages/latest_1..5.json, chapters.json ({len(chapters_map)} chương) và các file chi tiết vào {db_backup_dir}")
 
     print("[Full Backup] Đang push lên repo backup...")
-    subprocess.run(["git", "add", "db-backup/genres.json", "db-backup/comics.json", "db-backup/chapters.json", "db-backup/comics", "db-backup/chapters"], cwd=BACKUP_REPO_DIR, check=True)
+    subprocess.run(["git", "config", "core.longpaths", "true"], cwd=BACKUP_REPO_DIR, check=False)
+    subprocess.run(["git", "add", "db-backup/genres.json", "db-backup/comics.json", "db-backup/comics_lite.json", "db-backup/pages", "db-backup/chapters.json", "db-backup/comics", "db-backup/chapters"], cwd=BACKUP_REPO_DIR, check=True)
     subprocess.run(["git", "commit", "-m", "backup: full catalog with genres, authors and translators"], cwd=BACKUP_REPO_DIR, check=False)
     subprocess.run(["git", "push", "origin", "HEAD:main", "--force"], cwd=BACKUP_REPO_DIR, check=True)
     print("[Full Backup] 🎉 Đã push thành công lên comic-backup!")
