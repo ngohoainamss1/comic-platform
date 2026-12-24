@@ -162,10 +162,32 @@ def export_and_push_full_backup():
     with open(os.path.join(db_backup_dir, "chapters.json"), "w", encoding="utf-8") as f:
         json.dump(chapters_map, f, ensure_ascii=False, separators=(",", ":"))
 
-    print(f"[Full Backup] Đã ghi genres.json, comics.json ({len(catalog_comics)} bộ) và chapters.json ({len(chapters_map)} chương) vào {db_backup_dir}")
+    comics_dir = os.path.join(db_backup_dir, "comics")
+    chapters_dir = os.path.join(db_backup_dir, "chapters")
+    os.makedirs(comics_dir, exist_ok=True)
+    os.makedirs(chapters_dir, exist_ok=True)
+
+    def _win_path(p):
+        ap = os.path.abspath(p)
+        if os.name == "nt" and not ap.startswith("\\\\?\\"):
+            return "\\\\?\\" + ap
+        return ap
+
+    for item in catalog_comics:
+        slug = str(item.get("slug") or "").strip()
+        if not slug:
+            continue
+        with open(_win_path(os.path.join(comics_dir, f"{slug}.json")), "w", encoding="utf-8") as f:
+            json.dump(item, f, ensure_ascii=False, separators=(",", ":"))
+
+    for ch_id_str, ch_obj in chapters_map.items():
+        with open(_win_path(os.path.join(chapters_dir, f"{ch_id_str}.json")), "w", encoding="utf-8") as f:
+            json.dump(ch_obj, f, ensure_ascii=False, separators=(",", ":"))
+
+    print(f"[Full Backup] Đã ghi genres.json, comics.json ({len(catalog_comics)} bộ), chapters.json ({len(chapters_map)} chương) và các file chi tiết vào {db_backup_dir}")
 
     print("[Full Backup] Đang push lên repo backup...")
-    subprocess.run(["git", "add", "db-backup/genres.json", "db-backup/comics.json", "db-backup/chapters.json"], cwd=BACKUP_REPO_DIR, check=True)
+    subprocess.run(["git", "add", "db-backup/genres.json", "db-backup/comics.json", "db-backup/chapters.json", "db-backup/comics", "db-backup/chapters"], cwd=BACKUP_REPO_DIR, check=True)
     subprocess.run(["git", "commit", "-m", "backup: full catalog with genres, authors and translators"], cwd=BACKUP_REPO_DIR, check=False)
     subprocess.run(["git", "push", "origin", "HEAD:main", "--force"], cwd=BACKUP_REPO_DIR, check=True)
     print("[Full Backup] 🎉 Đã push thành công lên comic-backup!")
